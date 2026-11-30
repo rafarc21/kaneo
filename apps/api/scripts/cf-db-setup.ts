@@ -21,7 +21,9 @@ async function main() {
   await getDatabase().execute(sql`SELECT 1`);
   await migrateWorkspaceUserEmail();
   await migrateSessionColumn();
-  await migrate(getDatabase(), { migrationsFolder: `${currentDir}/../drizzle` });
+  await migrate(getDatabase(), {
+    migrationsFolder: `${currentDir}/../drizzle`,
+  });
   await migrateApiKeyReferenceId();
   await migrateNotificationPreferencesSchema();
   await migrateGitHubIntegration();

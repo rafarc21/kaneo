@@ -1,30 +1,30 @@
 {
-  "$schema": "../../node_modules/wrangler/config-schema.json",
-  "name": "kaneo-api-spike",
-  "main": "src/cf/worker.ts",
-  "compatibility_date": "2026-11-01",
-  "compatibility_flags": ["nodejs_compat"],
-  "vars": {
-    "KANEO_CF_RUNTIME": "1",
-    "KANEO_API_URL": "http://localhost:8787",
-    "KANEO_CLIENT_URL": "http://localhost:8787",
-    "NODE_ENV": "development"
-  },
-  "hyperdrive": [
-    {
-      "binding": "HYPERDRIVE",
-      "id": "spike-local",
-      "localConnectionString": "postgresql://kaneo:kaneo@127.0.0.1:5432/kaneo"
-    }
-  ],
-  "alias": {
-    "@hono/node-server": "./src/cf/stubs/node-server.ts",
-    "@hono/node-ws": "./src/cf/stubs/node-ws.ts",
-    "@sentry/node": "./src/cf/stubs/sentry-node.ts",
-    "@sentry/profiling-node": "./src/cf/stubs/sentry-profiling.ts",
-    "croner": "./src/cf/stubs/croner.ts",
-    "ioredis": "./src/cf/stubs/ioredis.ts",
-    "dotenv-mono": "./src/cf/stubs/dotenv-mono.ts",
-    "undici": "./src/cf/stubs/undici.ts"
-  }
+	"$schema": "../../node_modules/wrangler/config-schema.json",
+	"name": "kaneo-api-spike",
+	"main": "src/cf/worker.ts",
+	"compatibility_date": "2026-11-01",
+	"compatibility_flags": ["nodejs_compat"],
+	"vars": {
+		"KANEO_CF_RUNTIME": "1",
+		"KANEO_API_URL": "http://localhost:8787",
+		"KANEO_CLIENT_URL": "http://localhost:8787",
+		"NODE_ENV": "development",
+	},
+	"hyperdrive": [
+		{
+			"binding": "HYPERDRIVE",
+			"id": "spike-local",
+			"localConnectionString": "postgresql://kaneo:kaneo@127.0.0.1:5432/kaneo",
+		},
+	],
+	"alias": {
+		"@hono/node-server": "./src/cf/stubs/node-server.ts",
+		"@hono/node-ws": "./src/cf/stubs/node-ws.ts",
+		"@sentry/node": "./src/cf/stubs/sentry-node.ts",
+		"@sentry/profiling-node": "./src/cf/stubs/sentry-profiling.ts",
+		"croner": "./src/cf/stubs/croner.ts",
+		"ioredis": "./src/cf/stubs/ioredis.ts",
+		"dotenv-mono": "./src/cf/stubs/dotenv-mono.ts",
+		"undici": "./src/cf/stubs/undici.ts",
+	},
 }
