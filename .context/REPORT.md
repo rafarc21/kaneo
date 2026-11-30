@@ -1,6 +1,6 @@
 # Spike report: Kaneo API on the Workers runtime
 
-PR: https://github.com/rafarc21/kaneo-cloudflare/pull/2
+PR: https://github.com/rafarc21/kaneo-cloudflare/pull/3
 
 ## Verdict
 
