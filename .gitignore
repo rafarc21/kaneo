@@ -62,3 +62,8 @@ apps/web/.tanstack/
 # TypeScript incremental build state
 *.tsbuildinfo
 .vitest/
+
+# Cloudflare spike local state
+.dev.vars
+.wrangler
+dist-cf

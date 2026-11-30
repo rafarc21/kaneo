@@ -190,12 +190,18 @@ type DatabaseInstance = ReturnType<typeof drizzle<typeof schema>>;
 
 let pool: Pool | undefined;
 let dbInstance: DatabaseInstance | undefined;
+let connectionStringOverride: string | undefined;
+
+/** The Worker entry injects the Hyperdrive connection string per request. */
+export function setDatabaseConnectionStringOverride(value: string): void {
+  connectionStringOverride = value;
+}
 
 export function getDatabasePool(): Pool {
   if (!pool) {
     const config = resolveDatabaseConfig();
     pool = new Pool({
-      connectionString: config.connectionString,
+      connectionString: connectionStringOverride ?? config.connectionString,
       // Fail fast when Railway's internal network is slow rather than hanging
       // indefinitely and blocking every API request.
       connectionTimeoutMillis: 5_000,
