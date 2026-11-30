@@ -2,14 +2,12 @@ import {
   resetDatabasePool,
   setDatabaseConnectionStringOverride,
 } from "../database";
-import { createApp } from "../index";
+import { app } from "../index";
 import type { ExecutionContext } from "hono";
 
 type Env = {
   HYPERDRIVE?: { connectionString: string };
 };
-
-const { app } = createApp();
 
 export default {
   async fetch(request: Request, env: Env, ctx: ExecutionContext) {

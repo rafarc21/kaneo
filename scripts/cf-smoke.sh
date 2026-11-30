@@ -66,4 +66,12 @@ echo "$BOARD" | jq -e --arg id "$TASK_ID" '[.. | objects | select(.id? == $id)] 
   || fail "list tasks (task not in board)"
 ok "list tasks"
 
+echo "== concurrent burst =="
+for i in $(seq 1 10); do
+  ( curl -sS -c "$JAR" -b "$JAR" -o /dev/null -w "%{http_code}\n" "$BASE/api/task/tasks/$PROJECT_ID" ) &
+done > /tmp/cf-burst-codes.txt
+wait
+grep -vq '^200$' /tmp/cf-burst-codes.txt && fail "concurrent burst (non-200: $(tr '\n' ' ' < /tmp/cf-burst-codes.txt))"
+ok "concurrent burst (10x200)"
+
 echo "SMOKE PASSED"

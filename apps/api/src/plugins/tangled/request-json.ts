@@ -11,12 +11,21 @@ export class TangledRefNotFoundError extends Error {
 }
 
 const MAX_RESPONSE_BYTES = 1_048_576;
-const agent = new Agent({
-  connect: { lookup: createTangledLookup(), timeout: 5_000 },
-  headersTimeout: 10_000,
-  bodyTimeout: 10_000,
-  maxHeaderSize: 16_384,
-});
+// Built on first use rather than at module scope: this module is in the
+// Workers boot graph, and the spike's undici stub throws from the Agent
+// constructor (it cannot honour the SSRF/DNS-pinning connect.lookup). Lazy
+// construction keeps the worker bootable and still fails loudly the moment a
+// Tangled request is actually attempted.
+let agent: Agent | undefined;
+function getAgent(): Agent {
+  agent ??= new Agent({
+    connect: { lookup: createTangledLookup(), timeout: 5_000 },
+    headersTimeout: 10_000,
+    bodyTimeout: 10_000,
+    maxHeaderSize: 16_384,
+  });
+  return agent;
+}
 
 export async function requestTangledJson(
   url: URL,
@@ -49,7 +58,7 @@ export async function requestTangledJson(
         method: "GET",
         redirect: "manual",
         headers: { accept: "application/json" },
-        dispatcher: agent,
+        dispatcher: getAgent(),
         signal: controller.signal,
       }),
     );

@@ -14,6 +14,7 @@ import { compress } from "hono/compress";
 import { cors } from "hono/cors";
 import { HTTPException } from "hono/http-exception";
 import { auth } from "./auth";
+import { isCfRuntime } from "./cf/runtime";
 import { forwardAuthRequest } from "./utils/forward-auth-request";
 import { organizationRoutes } from "./auth-openapi";
 import config from "./config";
@@ -150,7 +151,7 @@ export function createApp() {
   // Large boards return multi-MB JSON (board/task list responses embed
   // labels and external links per task); gzip cuts that by 85-95% since
   // JSON with repeated keys compresses extremely well.
-  if (process.env.KANEO_CF_RUNTIME !== "1") app.use(compress());
+  if (!isCfRuntime()) app.use(compress());
 
   const api = new OpenAPIHono<ApiEnvironment>({ defaultHook: validationHook });
 
@@ -507,7 +508,7 @@ export async function startServer(
   });
 }
 
-const { app, injectWebSocket } = createApp();
+export const { app, injectWebSocket } = createApp();
 
 const entrypoint = process.argv[1];
 const isMainModule =
