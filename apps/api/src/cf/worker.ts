@@ -3,6 +3,7 @@ import {
   setDatabaseConnectionStringOverride,
 } from "../database";
 import { createApp } from "../index";
+import type { ExecutionContext } from "hono";
 
 type Env = {
   HYPERDRIVE?: { connectionString: string };
