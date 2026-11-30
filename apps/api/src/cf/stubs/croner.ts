@@ -4,4 +4,8 @@ export class Cron {
   stop(): void {}
   pause(): void {}
   resume(): void {}
+  // plugin-jobs.ts calls nextRun; the Worker never schedules.
+  nextRun(_after?: Date): Date | null {
+    return null;
+  }
 }

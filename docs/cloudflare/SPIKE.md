@@ -29,7 +29,7 @@ skipped. Each has a planned replacement (below).
 
 ```
 == sign-up ==
-{"token":"edOgD04op1jxShR8Gy8C5t4gfhlUGvIA","user":{"name":"Spike User","email":"spike-1796042824@example.com","emailVerified":false,"image":null,"createdAt":"2026-11-30T12:47:04.246Z","updatedAt":"2026-11-30T12:47:04.246Z","isAnonymous":false,"role":"user","banned":false,"banReason":null,"banExpires":null,"locale":null,"id":"pcXblReQYApBJpRMqqawUF3PWWnDgbDv"}}ok: sign-up
+{"token":"<redacted-session-token>","user":{"name":"Spike User","email":"spike-1796042824@example.com","emailVerified":false,"image":null,"createdAt":"2026-11-30T12:47:04.246Z","updatedAt":"2026-11-30T12:47:04.246Z","isAnonymous":false,"role":"user","banned":false,"banReason":null,"banExpires":null,"locale":null,"id":"pcXblReQYApBJpRMqqawUF3PWWnDgbDv"}}ok: sign-up
 == sign-in ==
 ok: sign-in
 == create workspace ==
@@ -102,7 +102,9 @@ proxy double-gzips.
    so it cannot exercise concurrent-request pool teardown; a concurrent burst step was
    added to scripts/cf-smoke.sh and its result is recorded below. Result: 10 concurrent
    `GET /api/task/tasks/:id` requests all returned 200 (`ok: concurrent burst (10x200)`),
-   so the per-request drain held under this burst.
+   so the per-request drain did not fail in this burst. A burst of ten short GETs is not
+   proof that concurrent pool teardown is safe; production Hyperdrive pooling still needs
+   its own validation.
 2. Randomness in global scope: two modules called `randomUUID()` at import time; both
    fixed by lazy init.
 3. `import.meta.url` at module scope in the plugin host; fixed by lazy resolution.
