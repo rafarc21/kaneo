@@ -38,7 +38,13 @@ import { InMemoryBroadcastAdapter } from "./in-memory-broadcast-adapter";
 import { RedisBroadcastAdapter } from "./redis-broadcast-adapter";
 import { getProjectReadAccess } from "./project-read-access";
 
-const INSTANCE_ID = randomUUID();
+// Generated lazily: workerd forbids random values in global scope, and this
+// module is imported at Worker startup.
+let instanceId: string | undefined;
+function getInstanceId(): string {
+  instanceId ??= randomUUID();
+  return instanceId;
+}
 let revocationDelivery: ReturnType<typeof createRevocationDelivery> | undefined;
 let receivedRevocations:
   | ReturnType<typeof createRevocationDelivery>
@@ -104,7 +110,7 @@ export function broadcastToUser(userId: string, message: UserBroadcastMessage) {
   }
 
   void adapter
-    .publishToUser({ userId, message, origin: INSTANCE_ID })
+    .publishToUser({ userId, message, origin: getInstanceId() })
     .catch((err) => {
       console.error("Failed to publish a user broadcast:", err);
     });
@@ -317,7 +323,7 @@ export async function initializeWebSocketAdapter() {
     });
     await nextAdapter.subscribeToUser(
       async (msg: UserBroadcast) => {
-        if (msg.origin === INSTANCE_ID) {
+        if (msg.origin === getInstanceId()) {
           return;
         }
         if (
@@ -577,7 +583,7 @@ async function recheckLocalApiKeys() {
 export async function revokeUserConnections(userId: string) {
   const message = { type: "USER_ACCESS_REVOKED" };
   deliverToLocalUserConnections(userId, message);
-  await revocationDelivery?.send({ userId, message, origin: INSTANCE_ID });
+  await revocationDelivery?.send({ userId, message, origin: getInstanceId() });
 }
 
 export async function revokeSessionConnections(
@@ -587,7 +593,7 @@ export async function revokeSessionConnections(
   if (sessionIds.length === 0) return;
   const message = { type: "SESSIONS_ENDED", sessionIds };
   deliverToLocalUserConnections(userId, message);
-  await revocationDelivery?.send({ userId, message, origin: INSTANCE_ID });
+  await revocationDelivery?.send({ userId, message, origin: getInstanceId() });
 }
 
 /** Close sockets opened with deleted API keys, on every API instance. */
@@ -598,7 +604,7 @@ export async function revokeApiKeyConnections(
   if (apiKeyIds.length === 0) return;
   const message = { type: "API_KEYS_REVOKED", apiKeyIds };
   deliverToLocalUserConnections(userId, message);
-  await revocationDelivery?.send({ userId, message, origin: INSTANCE_ID });
+  await revocationDelivery?.send({ userId, message, origin: getInstanceId() });
 }
 
 export async function revokeWorkspaceConnections(
@@ -645,7 +651,7 @@ export async function revokeWorkspaceConnections(
         ...reason,
         ...(options.force ? { force: true } : {}),
       },
-      origin: INSTANCE_ID,
+      origin: getInstanceId(),
     },
     options.reason === "archived"
       ? () => workspaceRevocationIsCurrent(userId, workspaceId, options.reason)
@@ -1137,7 +1143,7 @@ subscribeToEvent<{
   if (!workspaceId || !userId) return;
   const message = { type: "PROJECT_ACCESS_CHANGED", workspaceId };
   deliverToLocalUserConnections(userId, message);
-  await revocationDelivery?.send({ userId, message, origin: INSTANCE_ID });
+  await revocationDelivery?.send({ userId, message, origin: getInstanceId() });
   await broadcastProjectMembersUpdated(workspaceId, projectIds);
 });
 

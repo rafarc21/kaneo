@@ -2,7 +2,13 @@ import { randomUUID } from "node:crypto";
 import { sql } from "drizzle-orm";
 import db from "../database";
 
-const INSTANCE_ID = randomUUID();
+// Generated lazily: workerd forbids random values in global scope, and this
+// module is imported at Worker startup.
+let instanceId: string | undefined;
+function getInstanceId(): string {
+  instanceId ??= randomUUID();
+  return instanceId;
+}
 
 export const SEAT_RECONCILIATION_LEASE = "seat-reconciliation";
 
@@ -25,7 +31,7 @@ export async function renewJobLease(
   const renewed = await db.execute(sql`
     UPDATE job_lease SET "expires_at" = ${utcNow} + ${leaseMs} * interval '1 millisecond'
     WHERE "name" = ${name}
-      AND "owner" = ${INSTANCE_ID}
+      AND "owner" = ${getInstanceId()}
       AND "last_scheduled_at" = ${scheduledAt.toISOString()}::timestamptz
       AND "expires_at" > ${utcNow}
     RETURNING "name";
@@ -44,7 +50,7 @@ export async function withJobLease<T>(
   const claimed = await db.execute(sql`
     INSERT INTO job_lease ("name", "owner", "expires_at", "last_scheduled_at")
     VALUES (
-      ${name}, ${INSTANCE_ID}, ${utcNow} + ${leaseMs} * interval '1 millisecond',
+      ${name}, ${getInstanceId()}, ${utcNow} + ${leaseMs} * interval '1 millisecond',
       ${occurrence}::timestamptz
     )
     ON CONFLICT ("name") DO UPDATE
@@ -71,10 +77,10 @@ export async function withJobLease<T>(
     const release = occurrence
       ? sql`
           UPDATE job_lease SET "expires_at" = ${utcNow}
-          WHERE "name" = ${name} AND "owner" = ${INSTANCE_ID}
+          WHERE "name" = ${name} AND "owner" = ${getInstanceId()}
             AND "last_scheduled_at" = ${occurrence}::timestamptz;
         `
-      : sql`DELETE FROM job_lease WHERE "name" = ${name} AND "owner" = ${INSTANCE_ID};`;
+      : sql`DELETE FROM job_lease WHERE "name" = ${name} AND "owner" = ${getInstanceId()};`;
 
     await db.execute(release).catch((error) => {
       console.error(`Failed to release the ${name} lease`, error);

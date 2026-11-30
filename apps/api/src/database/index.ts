@@ -223,6 +223,20 @@ export function getDatabase(): DatabaseInstance {
   return dbInstance;
 }
 
+/**
+ * Closes the pooled sockets and forgets the singleton. workerd rejects I/O on
+ * a socket opened during a different request, so the Worker drains the pool
+ * after each request and lets Hyperdrive pool the real connections upstream.
+ */
+export async function resetDatabasePool(): Promise<void> {
+  const current = pool;
+  pool = undefined;
+  dbInstance = undefined;
+  if (current) {
+    await current.end().catch(() => {});
+  }
+}
+
 const db = new Proxy({} as DatabaseInstance, {
   get(_target, property, receiver) {
     const value = Reflect.get(getDatabase(), property, receiver);

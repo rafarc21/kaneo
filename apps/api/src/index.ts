@@ -150,7 +150,7 @@ export function createApp() {
   // Large boards return multi-MB JSON (board/task list responses embed
   // labels and external links per task); gzip cuts that by 85-95% since
   // JSON with repeated keys compresses extremely well.
-  app.use(compress());
+  if (process.env.KANEO_CF_RUNTIME !== "1") app.use(compress());
 
   const api = new OpenAPIHono<ApiEnvironment>({ defaultHook: validationHook });
 

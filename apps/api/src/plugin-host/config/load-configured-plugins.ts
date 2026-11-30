@@ -9,10 +9,14 @@ import {
 import { loadPlugins } from "../loader/load-plugins";
 import type { LoadedPlugin } from "../types";
 
-const API_DIR = dirname(fileURLToPath(import.meta.url));
+// Resolved lazily: import.meta.url is unavailable when the Worker bundle
+// evaluates this module, and the Worker never loads plugins.
+function apiDir(): string {
+  return dirname(fileURLToPath(import.meta.url));
+}
 
 export async function loadConfiguredPlugins({
-  officialBaseDir = API_DIR,
+  officialBaseDir = apiDir(),
 }: { officialBaseDir?: string } = {}): Promise<LoadedPlugin[]> {
   if (process.env.DISABLE_PLUGINS === "true") {
     console.log("🧩 Plugins are disabled (DISABLE_PLUGINS=true)");
