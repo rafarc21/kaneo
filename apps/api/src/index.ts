@@ -53,6 +53,7 @@ import { seedDefaultWorkspaceRoles } from "./utils/seed-default-workspace-roles"
 import { drainSignInEmails } from "./utils/sign-in-email-tasks";
 import { apiKeyResponseHeaders } from "./utils/rate-limit-headers";
 import { readApiKeyCheck, verifyApiKey } from "./utils/verify-api-key";
+import { grantInternalReadToDefaultRoles } from "./visibility/grant-internal-read-to-default-roles";
 import { initializeWebSocketAdapter, shutdownWebSocketAdapter } from "./ws";
 import { MAX_WEBSOCKET_MESSAGE_BYTES } from "./ws/security";
 import type { ApiEnvironment, AppEnvironment } from "./api-environment";
@@ -430,6 +431,7 @@ export async function runStartupTasks() {
   await migrateGitHubIntegration();
   await migrateColumns();
   await seedDefaultWorkspaceRoles();
+  await grantInternalReadToDefaultRoles();
 
   initializePlugins();
   await loadConfiguredPlugins();

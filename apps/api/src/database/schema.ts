@@ -2,6 +2,7 @@ import { createId } from "@paralleldrive/cuid2";
 import { relations, sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   customType,
   foreignKey,
   index,
@@ -525,6 +526,11 @@ export const projectTable = pgTable(
     backgroundObjectKey: text("background_object_key"),
     backgroundMimeType: text("background_mime_type"),
     backgroundVersion: text("background_version"),
+    // Suggested visibility for new tasks created in this project; not a gate
+    // itself, so a straightforward default with no existing-row concern.
+    defaultTaskVisibility: text("default_task_visibility")
+      .notNull()
+      .default("internal"),
   },
   (table) => [
     index("project_background_object_key_idx")
@@ -714,6 +720,7 @@ export const taskTable = pgTable(
     startDate: timestamp("start_date", { mode: "date" }),
     dueDate: timestamp("due_date", { mode: "date" }),
     recurrence: jsonb("recurrence").$type<TaskRecurrence>(),
+    visibility: text("visibility").notNull().default("internal"),
     createdAt: timestamp("created_at", { mode: "date" })
       .default(utcNow)
       .notNull(),
@@ -878,6 +885,9 @@ export const activityTable = pgTable(
     externalUserAvatar: text("external_user_avatar"),
     externalSource: text("external_source"),
     externalUrl: text("external_url"),
+    // Only comment activities need visibility; other activity types carry
+    // their visibility from the task they describe, so this stays nullable.
+    visibility: text("visibility"),
   },
   (table) => [
     index("activity_task_id_idx").on(table.taskId),
@@ -887,6 +897,10 @@ export const activityTable = pgTable(
       table.taskId,
       table.externalSource,
       table.externalUrl,
+    ),
+    check(
+      "activity_comment_visibility_check",
+      sql`${table.type} <> 'comment' OR ${table.visibility} IS NOT NULL`,
     ),
   ],
 );
