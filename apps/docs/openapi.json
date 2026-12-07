@@ -538,6 +538,18 @@
           "includeSubtasks": {
             "type": "boolean"
           },
+          "totalsFieldId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
+          "groupByFieldId": {
+            "type": [
+              "string",
+              "null"
+            ]
+          },
           "workspaceId": {
             "type": "string"
           },
@@ -573,6 +585,8 @@
           "icon",
           "description",
           "isPublic",
+          "totalsFieldId",
+          "groupByFieldId",
           "workspaceId",
           "backgroundVersion",
           "columns",

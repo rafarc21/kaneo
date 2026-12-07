@@ -159,6 +159,8 @@ export const boardSchema = z
         }),
         isPublic: z.boolean().nullable(),
         includeSubtasks: z.boolean().optional(),
+        totalsFieldId: z.string().nullable(),
+        groupByFieldId: z.string().nullable(),
         workspaceId: z.string(),
         backgroundVersion: z.string().nullable(),
         columns: z.array(boardColumnSchema),
