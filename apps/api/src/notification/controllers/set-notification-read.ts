@@ -17,6 +17,8 @@ async function setNotificationRead(
     notificationTable.resourceId,
     notificationTable.resourceType,
     apiKeyPermissions,
+    undefined,
+    notificationTable.eventData,
   );
   const [notification] = await db
     .update(notificationTable)

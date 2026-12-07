@@ -8,6 +8,8 @@ import {
   taskTable,
   userTable,
 } from "../database/schema";
+import { userVisibilityAccess } from "../visibility/user-visibility-access";
+import { visibleTaskCondition } from "../visibility/visible-task-condition";
 import {
   getInitials,
   resolveColumnIcon,
@@ -45,6 +47,8 @@ async function findColumn(task: {
 
 export async function resolveEmailTask(
   taskId: string,
+  recipientId: string,
+  workspaceId: string,
 ): Promise<NotificationEmailTask | undefined> {
   const [task] = await db
     .select({
@@ -82,6 +86,7 @@ export async function resolveEmailTask(
       .orderBy(asc(labelTable.createdAt)),
   ]);
 
+  const access = await userVisibilityAccess(recipientId, workspaceId);
   const [columnCount] = column
     ? await db
         .select({ value: count() })
@@ -90,6 +95,7 @@ export async function resolveEmailTask(
           and(
             eq(taskTable.projectId, task.projectId),
             eq(taskTable.status, column.slug),
+            visibleTaskCondition(access),
           ),
         )
     : [];

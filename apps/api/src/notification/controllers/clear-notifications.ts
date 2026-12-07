@@ -18,6 +18,7 @@ async function clearNotifications(
     notificationTable.resourceType,
     apiKeyPermissions,
     workspaceId,
+    notificationTable.eventData,
   );
   await db
     .delete(notificationTable)

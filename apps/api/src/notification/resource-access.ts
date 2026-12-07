@@ -11,16 +11,49 @@ import { type PermissionMap, rolesAllow } from "../utils/role-permissions";
 import { splitRoles } from "../utils/split-roles";
 import { notBannedCondition } from "../utils/user-ban";
 import { workspacePermissionGrants } from "../utils/workspace-permission-grants";
+import {
+  COMMENT_READ_INTERNAL,
+  TASK_READ_INTERNAL,
+} from "../visibility/read-internal-permissions";
+
+function mergeRequired(
+  ...maps: Array<PermissionMap | undefined>
+): PermissionMap {
+  const merged: PermissionMap = {};
+  for (const map of maps) {
+    if (!map) continue;
+    for (const [resource, actions] of Object.entries(map)) {
+      merged[resource] = [
+        ...new Set([...(merged[resource] ?? []), ...actions]),
+      ];
+    }
+  }
+  return merged;
+}
 
 // Membership, rather than public visibility or global admin privileges, defines
 // who may be subscribed to private task activity. Archived workspaces hide
 // their notifications until restored. Use the same predicate when
 // creating, reading and delivering notifications, including historical rows.
+//
+// `readGrants` additionally gates two independent visibility dimensions once
+// set: a task notification whose underlying task is internal needs its
+// workspace in `internalTaskWorkspaceIds`, and one whose
+// `eventData.commentId` names an internal comment needs its workspace in
+// `internalCommentWorkspaceIds`. Both are re-evaluated on every call, so a
+// task or comment that flips internal after the notification was created
+// drops out of the list without the row itself being touched.
 export function notificationResourceAccess(
   userId: string,
   resourceId: string | null | SQLWrapper,
   resourceType: string | null | SQLWrapper,
-  readGrants?: { taskWorkspaceIds: string[]; workspaceIds: string[] },
+  readGrants?: {
+    taskWorkspaceIds: string[];
+    workspaceIds: string[];
+    internalTaskWorkspaceIds?: string[];
+    internalCommentWorkspaceIds?: string[];
+  },
+  eventData?: SQLWrapper,
 ) {
   const taskRead = readGrants
     ? inArray(
@@ -31,6 +64,21 @@ export function notificationResourceAccess(
   const workspaceRead = readGrants
     ? inArray(sql`notification_member.workspace_id`, readGrants.workspaceIds)
     : sql`true`;
+  const internalTaskRead = readGrants
+    ? inArray(
+        sql`notification_project.workspace_id`,
+        readGrants.internalTaskWorkspaceIds ?? [],
+      )
+    : sql`true`;
+  const internalCommentRead = readGrants
+    ? inArray(
+        sql`notification_project.workspace_id`,
+        readGrants.internalCommentWorkspaceIds ?? [],
+      )
+    : sql`true`;
+  const commentId = eventData
+    ? sql`(${eventData}->>'commentId')`
+    : sql`NULL::text`;
   return sql<boolean>`(
     (${resourceId}::text IS NULL AND ${resourceType}::text IS NULL)
     OR (${resourceType}::text = 'task' AND EXISTS (
@@ -42,6 +90,16 @@ export function notificationResourceAccess(
         AND notification_workspace.archived_at IS NULL
         AND ${projectAccessCondition(userId, sql`notification_project.id`)}
         AND ${taskRead}
+        AND (notification_task.visibility <> 'internal' OR ${internalTaskRead})
+        AND (
+          ${commentId}::text IS NULL
+          OR ${internalCommentRead}
+          OR NOT EXISTS (
+            SELECT 1 FROM activity AS notification_activity
+            WHERE notification_activity.id = ${commentId}::text
+              AND notification_activity.visibility = 'internal'
+          )
+        )
     ))
     OR (${resourceType}::text = 'workspace' AND EXISTS (
       SELECT 1 FROM workspace_member AS notification_member
@@ -55,25 +113,42 @@ export function notificationResourceAccess(
 
 // Apply current role and key grants in SQL before list limits or UPDATE RETURNING.
 // One batch covers every involved workspace, regardless of notification count.
+// `eventData` (pass the notification table's own jsonb column) lets the
+// comment-visibility dimension above resolve `commentId` per row; omit it
+// where there is no notification row to read it from (there is none for the
+// single-resource `canReceiveResourceNotification` check below).
 export async function notificationReadAccess(
   userId: string,
   resourceId: string | null | SQLWrapper,
   resourceType: string | null | SQLWrapper,
   apiKeyPermissions?: PermissionMap | null,
   workspaceId?: string,
+  eventData?: SQLWrapper,
 ) {
   const grants = await workspacePermissionGrants(userId, {
     apiKeyPermissions,
     workspaceIds: workspaceId ? [workspaceId] : undefined,
   });
-  return notificationResourceAccess(userId, resourceId, resourceType, {
-    taskWorkspaceIds: grants.workspaceIds.filter((id) =>
-      grants.allows(id, { task: ["read"] }),
-    ),
-    workspaceIds: grants.workspaceIds.filter((id) =>
-      grants.allows(id, { workspace: ["read"] }),
-    ),
-  });
+  return notificationResourceAccess(
+    userId,
+    resourceId,
+    resourceType,
+    {
+      taskWorkspaceIds: grants.workspaceIds.filter((id) =>
+        grants.allows(id, { task: ["read"] }),
+      ),
+      workspaceIds: grants.workspaceIds.filter((id) =>
+        grants.allows(id, { workspace: ["read"] }),
+      ),
+      internalTaskWorkspaceIds: grants.workspaceIds.filter((id) =>
+        grants.allows(id, TASK_READ_INTERNAL),
+      ),
+      internalCommentWorkspaceIds: grants.workspaceIds.filter((id) =>
+        grants.allows(id, COMMENT_READ_INTERNAL),
+      ),
+    },
+    eventData,
+  );
 }
 
 export async function canReceiveResourceNotification(
@@ -81,6 +156,13 @@ export async function canReceiveResourceNotification(
   resourceId?: string | null,
   resourceType?: string | null,
   database: Pick<typeof db, "select"> = db,
+  // Extra grant a specific notification needs on top of the base task/read
+  // permission, e.g. comment:read_internal when the underlying comment is
+  // internal, or task:read_internal unconditionally for time entries (never
+  // client-visible). Callers derive this from their own event data; task
+  // internal-ness is resolved here instead, since every task-kind
+  // notification needs the same rule.
+  extraRequired?: PermissionMap,
 ) {
   // Keep creation/delivery authorization to one SELECT, including when the
   // caller injects a transaction. Joining the current resource's role rows
@@ -93,6 +175,13 @@ export async function canReceiveResourceNotification(
       WHERE recipient_task.id = ${resourceId ?? null}
     )
   END`;
+  const taskVisibility = sql<string | null>`CASE
+    WHEN ${resourceType ?? null}::text = 'task' THEN (
+      SELECT recipient_task.visibility FROM task AS recipient_task
+      WHERE recipient_task.id = ${resourceId ?? null}
+    )
+    ELSE NULL
+  END`;
   const rows = await database
     .select({
       id: userTable.id,
@@ -100,6 +189,7 @@ export async function canReceiveResourceNotification(
       memberRole: workspaceUserTable.role,
       storedRole: workspaceRoleTable.role,
       permission: workspaceRoleTable.permission,
+      taskVisibility,
     })
     .from(userTable)
     .leftJoin(
@@ -127,8 +217,13 @@ export async function canReceiveResourceNotification(
   if (!rows.length) return false;
   if (!resourceId && !resourceType) return true;
   if (hasInstanceAdminRole(rows[0]?.instanceRole)) return true;
-  const required: PermissionMap =
-    resourceType === "task" ? { task: ["read"] } : { workspace: ["read"] };
+  const required = mergeRequired(
+    resourceType === "task" ? { task: ["read"] } : { workspace: ["read"] },
+    resourceType === "task" && rows[0]?.taskVisibility === "internal"
+      ? TASK_READ_INTERNAL
+      : undefined,
+    extraRequired,
+  );
   return rolesAllow(
     splitRoles(rows[0]?.memberRole),
     rows.flatMap((row) =>

@@ -22,6 +22,7 @@ async function getNotifications(
     notificationTable.resourceType,
     apiKeyPermissions,
     workspaceId,
+    notificationTable.eventData,
   );
   const rows = await db
     .select({

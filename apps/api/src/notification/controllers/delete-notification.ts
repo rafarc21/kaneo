@@ -16,6 +16,8 @@ async function deleteNotification(
     notificationTable.resourceId,
     notificationTable.resourceType,
     apiKeyPermissions,
+    undefined,
+    notificationTable.eventData,
   );
   const [deleted] = await db
     .delete(notificationTable)

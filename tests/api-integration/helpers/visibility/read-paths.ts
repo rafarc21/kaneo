@@ -39,6 +39,26 @@ export async function insertFeed(ctx: VisibilityWorkspace): Promise<void> {
   ctx.feedToken = feed?.token;
 }
 
+// Posts an internal comment mentioning the client on `sharedTask`, as staff,
+// through the real API. Without this, the client would have zero
+// notifications regardless of filtering, so the leak matrix's generic "no
+// internal marker" check would pass vacuously; this gives it a notification
+// row to actually filter.
+export async function staffMentionsClientInternally(
+  ctx: VisibilityWorkspace,
+): Promise<void> {
+  const res = await ctx.asStaff(`/comment/${ctx.sharedTask.id}`, {
+    method: "POST",
+    body: {
+      content: `<kaneo-mention id="${ctx.client.id}">Client</kaneo-mention> internal note`,
+      visibility: "internal",
+    },
+  });
+  if (res.status !== 200) {
+    throw new Error(`Failed to seed internal mention: ${res.status}`);
+  }
+}
+
 // Starts empty on purpose: this task only builds the scaffold. Tasks 4-14
 // push entries onto this array as each read surface gets visibility
 // enforcement.
@@ -119,5 +139,10 @@ export const VISIBILITY_READ_PATHS: ReadPath[] = [
     name: "workspace activity",
     path: (c) => `/activity/workspace/${c.workspace.id}`,
     staffControl: true,
+  },
+  {
+    name: "notifications (in-app)",
+    path: () => "/notification",
+    setup: staffMentionsClientInternally,
   },
 ];
