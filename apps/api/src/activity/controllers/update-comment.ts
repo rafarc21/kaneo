@@ -4,6 +4,7 @@ import db from "../../database";
 import { activityTable, taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { deleteOrphanedAssets } from "../../storage/cleanup-assets";
+import { linkCommentAssets } from "../../storage/link-comment-assets";
 import type { Visibility } from "../../visibility/visibility";
 
 async function updateComment(
@@ -68,6 +69,12 @@ async function updateComment(
       userId,
     });
   }
+
+  await linkCommentAssets(content, {
+    taskId: existing.taskId,
+    userId,
+    activityId: id,
+  });
 
   deleteOrphanedAssets(existing.content, content, {
     taskId: existing.taskId,

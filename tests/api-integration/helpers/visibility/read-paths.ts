@@ -1,4 +1,4 @@
-import { randomBytes } from "node:crypto";
+import { randomBytes, randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import db, { schema } from "../../../../apps/api/src/database";
 import type { VisibilityWorkspace } from "./create-visibility-workspace";
@@ -57,6 +57,30 @@ export async function staffMentionsClientInternally(
   if (res.status !== 200) {
     throw new Error(`Failed to seed internal mention: ${res.status}`);
   }
+}
+
+// Inserts an asset attached directly to `internalTask` and stores its id on
+// `ctx.internalAssetId` for the "assets" read path. Object storage isn't
+// available in the integration test DB, so this only exercises the 404
+// gate ahead of the storage read, never a successful download.
+export async function insertInternalAsset(
+  ctx: VisibilityWorkspace,
+): Promise<void> {
+  const [asset] = await db
+    .insert(schema.assetTable)
+    .values({
+      workspaceId: ctx.workspace.id,
+      projectId: ctx.project.id,
+      taskId: ctx.internalTask.id,
+      objectKey: randomUUID(),
+      filename: "internal.png",
+      mimeType: "image/png",
+      size: 3,
+      surface: "description",
+      createdBy: ctx.staff.id,
+    })
+    .returning();
+  ctx.internalAssetId = asset?.id;
 }
 
 // Starts empty on purpose: this task only builds the scaffold. Tasks 4-14
@@ -144,5 +168,11 @@ export const VISIBILITY_READ_PATHS: ReadPath[] = [
     name: "notifications (in-app)",
     path: () => "/notification",
     setup: staffMentionsClientInternally,
+  },
+  {
+    name: "assets",
+    path: (c) => `/asset/${c.internalAssetId}`,
+    clientStatus: 404,
+    setup: insertInternalAsset,
   },
 ];

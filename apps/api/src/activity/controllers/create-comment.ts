@@ -10,6 +10,7 @@ import {
 import { publishEvent } from "../../events";
 import createNotification from "../../notification/controllers/create-notification";
 import { findInaccessibleProjectIds } from "../../project-access/find-inaccessible-project-ids";
+import { linkCommentAssets } from "../../storage/link-comment-assets";
 import { parseMentionIds } from "../../utils/parse-mentions";
 import type { Visibility } from "../../visibility/visibility";
 
@@ -70,6 +71,12 @@ async function createComment(
       throw new HTTPException(500, { message: "Failed to create activity" });
     }
     return { task, activity };
+  });
+
+  await linkCommentAssets(content, {
+    taskId,
+    userId,
+    activityId: activity.id,
   });
 
   const [user] = await db
