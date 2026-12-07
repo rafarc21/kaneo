@@ -26,7 +26,9 @@ describe("@kaneo/permissions statement surface", () => {
       "update",
       "delete",
       "assign",
+      "read_internal",
     ]);
+    expect(statement.comment).toEqual(["create", "read_internal"]);
     expect(statement.label).toEqual(["create", "read", "update", "delete"]);
     expect(statement.workspace).toEqual([
       "read",
@@ -55,6 +57,11 @@ describe("built-in role privileges", () => {
     expect(viewer.statements.workspace).toEqual(["read"]);
   });
 
+  it("viewer has no internal-visibility or comment grants", () => {
+    expect(viewer.statements.task).not.toContain("read_internal");
+    expect(viewer.statements.comment).toBeUndefined();
+  });
+
   it("member can create/read/update tasks but not delete or manage settings", () => {
     expect(member.statements.task).toContain("create");
     expect(member.statements.task).toContain("update");
@@ -75,7 +82,14 @@ describe("built-in role privileges", () => {
 
   it("owner has every Kaneo resource action including workspace:delete", () => {
     expect(owner.statements.task).toEqual(
-      expect.arrayContaining(["create", "read", "update", "delete", "assign"]),
+      expect.arrayContaining([
+        "create",
+        "read",
+        "update",
+        "delete",
+        "assign",
+        "read_internal",
+      ]),
     );
     expect(owner.statements.project).toEqual(
       expect.arrayContaining(["create", "read", "update", "delete", "share"]),
@@ -83,6 +97,15 @@ describe("built-in role privileges", () => {
     expect(owner.statements.workspace).toEqual(
       expect.arrayContaining(["read", "update", "delete", "manage_settings"]),
     );
+  });
+
+  it("grants task:read_internal and comment create/read_internal to member, admin, and owner only", () => {
+    for (const role of [member, admin, owner]) {
+      expect(role.statements.task).toContain("read_internal");
+      expect(role.statements.comment).toEqual(["create", "read_internal"]);
+    }
+    expect(viewer.statements.task).not.toContain("read_internal");
+    expect(viewer.statements.comment).toBeUndefined();
   });
 
   it("groups all four roles under builtInRoles by name", () => {
