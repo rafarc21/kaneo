@@ -49,8 +49,8 @@ const initial = {
   icon: "Layout",
   isPublic: false,
   includeSubtasks: true,
-  totalsFieldId: null,
-  groupByFieldId: null,
+  totalsFieldId: null as string | null,
+  groupByFieldId: null as string | null,
 };
 
 let server = { ...initial };

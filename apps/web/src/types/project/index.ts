@@ -20,6 +20,10 @@ export type ProjectWithTasks = Omit<
 > & {
   // Older cache fixtures and persisted query data predate board backgrounds.
   backgroundVersion?: string | null;
+  // Board/tasks response predates column totals; project response carries
+  // these, board response does not (yet). Default to unset until it does.
+  totalsFieldId?: string | null;
+  groupByFieldId?: string | null;
   archivedTasks: Task[];
   columns: Array<
     Omit<ProjectWithTasksRaw["columns"][number], "tasks"> & {
