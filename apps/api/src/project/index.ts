@@ -440,6 +440,7 @@ const project = apiRouter<BaseVariables & { workspaceId: string }>()
       workspaceId,
       c.get("userId"),
       includeArchived === "true",
+      await resolveVisibilityAccess(c),
     );
     return c.json(projects.map(toPublicProject), 200);
   })

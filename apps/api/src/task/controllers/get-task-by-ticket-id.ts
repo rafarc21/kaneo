@@ -10,6 +10,8 @@ import { projectAccessCondition } from "../../project-access/project-access-cond
 import type { PermissionMap } from "../../utils/role-permissions";
 import { workspacePermissionGrants } from "../../utils/workspace-permission-grants";
 import { workspaceIsActive } from "../../workspace/archive/active-workspace-sql";
+import { TASK_READ_INTERNAL } from "../../visibility/read-internal-permissions";
+import { visibleTaskInWorkspacesCondition } from "../../visibility/visible-task-condition";
 import { TICKET_ID_PATTERN } from "../ticket-id";
 import getTask from "./get-task";
 
@@ -42,6 +44,13 @@ export default async function getTaskByTicketId(
   const taskRead = { task: ["read"] };
   const readableWorkspaceIds = grants.workspaceIds.filter((id) =>
     grants.allows(id, taskRead),
+  );
+  // Ticket lookup can span every workspace the caller belongs to, so a
+  // single access flag won't do -- a workspace granting read_internal does
+  // not imply another one does. Each candidate workspace needs its own
+  // check, same as `readableWorkspaceIds` above.
+  const readInternalWorkspaceIds = grants.workspaceIds.filter((id) =>
+    grants.allows(id, TASK_READ_INTERNAL),
   );
 
   let slugWorkspaceIds: string[] | undefined;
@@ -86,6 +95,12 @@ export default async function getTaskByTicketId(
         grants.isInstanceAdmin
           ? undefined
           : inArray(projectTable.workspaceId, readableWorkspaceIds),
+        grants.isInstanceAdmin
+          ? undefined
+          : visibleTaskInWorkspacesCondition(
+              readInternalWorkspaceIds,
+              projectTable.workspaceId,
+            ),
         projectAccessCondition(userId, projectTable.id),
       ),
     );

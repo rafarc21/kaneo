@@ -37,6 +37,10 @@ describe("ticket alias current read grants", () => {
             number: 12,
             title: "Private title",
             description: "Private description",
+            // This test is about task:read permission scoping, not
+            // visibility; keep the task reachable like before the
+            // visibility feature existed.
+            visibility: "shared",
           })
           .returning();
         const { app } = createApp();
@@ -88,12 +92,21 @@ describe("ticket alias current read grants", () => {
     });
     const [task] = await db
       .insert(schema.taskTable)
-      .values({ projectId: allowed.project.id, number: 12, title: "Readable" })
+      .values({
+        projectId: allowed.project.id,
+        number: 12,
+        title: "Readable",
+        // This test is about workspace/project scoping, not visibility;
+        // keep both tasks reachable like before the visibility feature
+        // existed.
+        visibility: "shared",
+      })
       .returning();
     await db.insert(schema.taskTable).values({
       projectId: hidden.project.id,
       number: 12,
       title: "Hidden",
+      visibility: "shared",
     });
     const { app } = createApp();
     const lookup = (query = "") =>

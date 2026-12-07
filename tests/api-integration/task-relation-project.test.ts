@@ -30,6 +30,10 @@ async function seedTask(
       priority: "medium",
       number: taskCounter,
       position: taskCounter,
+      // These tests are about relation scoping and permission checks, not
+      // visibility; keep tasks reachable by roles without task:read_internal
+      // like before the visibility feature existed.
+      visibility: "shared",
     })
     .returning();
   return task;

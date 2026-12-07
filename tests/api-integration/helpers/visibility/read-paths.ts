@@ -39,4 +39,27 @@ export const VISIBILITY_READ_PATHS: ReadPath[] = [
     name: "relations + subtask counts (detail)",
     path: (c) => `/task/${c.sharedTask.id}?view=board`,
   },
+  {
+    name: "task detail by number",
+    path: (c) => `/task/by-ticket-id/VIS-${c.internalTask.number}`,
+    clientStatus: 404,
+    staffControl: true,
+  },
+  {
+    name: "exports",
+    path: (c) => `/task/export/${c.project.id}`,
+    staffControl: true,
+  },
+  {
+    name: "relations",
+    path: (c) => `/task-relation/project/${c.project.id}`,
+  },
+  {
+    name: "project list counts",
+    path: (c) => `/project?workspaceId=${c.workspace.id}`,
+  },
+  {
+    name: "custom field values",
+    path: (c) => `/custom-field/project/${c.project.id}/values`,
+  },
 ];

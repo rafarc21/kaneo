@@ -2,6 +2,11 @@ import { and, count, eq, isNull, min, sql } from "drizzle-orm";
 import db from "../../database";
 import { projectTable, taskTable } from "../../database/schema";
 import { projectAccessCondition } from "../../project-access/project-access-condition";
+import {
+  SHARED_ONLY,
+  type VisibilityAccess,
+} from "../../visibility/visibility-access";
+import { visibleTaskCondition } from "../../visibility/visible-task-condition";
 
 type ProjectStatistics = {
   completionPercentage: number;
@@ -19,6 +24,9 @@ async function getProjectStatistics(
   workspaceId: string,
   userId: string,
   includeArchived: boolean,
+  // Fail closed: a caller that forgets to resolve the request's visibility
+  // access never sees internal tasks counted into the totals.
+  access: VisibilityAccess = SHARED_ONLY,
 ) {
   const statisticsByProject = new Map<string, ProjectStatistics>();
 
@@ -40,12 +48,11 @@ async function getProjectStatistics(
     .from(taskTable)
     .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
     .where(
-      includeArchived
-        ? eq(projectTable.workspaceId, workspaceId)
-        : and(
-            eq(projectTable.workspaceId, workspaceId),
-            isNull(projectTable.archivedAt),
-          ),
+      and(
+        eq(projectTable.workspaceId, workspaceId),
+        includeArchived ? undefined : isNull(projectTable.archivedAt),
+        visibleTaskCondition(access),
+      ),
     )
     .groupBy(taskTable.projectId)
     .having(projectAccessCondition(userId, taskTable.projectId));
@@ -69,6 +76,9 @@ async function getProjects(
   workspaceId: string,
   userId: string,
   includeArchived = false,
+  // Fail closed: a caller that forgets to resolve the request's visibility
+  // access never sees internal tasks counted into the statistics.
+  access: VisibilityAccess = SHARED_ONLY,
 ) {
   const projects = await db.query.projectTable.findMany({
     where: and(
@@ -89,6 +99,7 @@ async function getProjects(
     workspaceId,
     userId,
     includeArchived,
+    access,
   );
 
   return projects.map((project) => ({

@@ -934,6 +934,7 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
         workspaceId,
         c.get("userId"),
         countOnly === "true",
+        await resolveVisibilityAccess(c),
       ),
       200,
     );
@@ -1177,7 +1178,10 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(exportTasksRoute, async (c) => {
     const { projectId } = c.req.valid("param");
 
-    const exportData = await exportTasks(projectId);
+    const exportData = await exportTasks(
+      projectId,
+      await resolveVisibilityAccess(c),
+    );
 
     return c.json(exportData, 200);
   })

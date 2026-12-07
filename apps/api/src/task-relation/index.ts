@@ -14,6 +14,7 @@ import { assertProjectAccess } from "../project-access/assert-project-access";
 import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { resolveVisibilityAccess } from "../visibility/resolve-visibility-access";
 import createTaskRelation from "./controllers/create-task-relation";
 import deleteTaskRelation from "./controllers/delete-task-relation";
 import getProjectTaskRelations from "./controllers/get-project-task-relations";
@@ -205,7 +206,13 @@ const deleteTaskRelationRoute = createRoute({
 const taskRelation = apiRouter<BaseVariables & { workspaceId: string }>()
   // Registered before "/{taskId}" so the literal segment is matched first.
   .openapi(getProjectTaskRelationsRoute, async (c) =>
-    c.json(await getProjectTaskRelations(c.req.valid("param").projectId), 200),
+    c.json(
+      await getProjectTaskRelations(
+        c.req.valid("param").projectId,
+        await resolveVisibilityAccess(c),
+      ),
+      200,
+    ),
   )
   .openapi(getTaskRelationsRoute, async (c) =>
     c.json(
@@ -213,6 +220,7 @@ const taskRelation = apiRouter<BaseVariables & { workspaceId: string }>()
         c.req.valid("param").taskId,
         c.get("workspaceId"),
         c.get("userId"),
+        await resolveVisibilityAccess(c),
       ),
       200,
     ),
