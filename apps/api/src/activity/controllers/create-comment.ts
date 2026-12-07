@@ -11,17 +11,19 @@ import { publishEvent } from "../../events";
 import createNotification from "../../notification/controllers/create-notification";
 import { findInaccessibleProjectIds } from "../../project-access/find-inaccessible-project-ids";
 import { parseMentionIds } from "../../utils/parse-mentions";
+import type { Visibility } from "../../visibility/visibility";
 
 async function createComment(
   taskId: string,
   userId: string,
   content: string,
-  options?: {
+  options: {
     external?: { userName: string; source: string };
     workspaceId?: string;
+    visibility: Visibility;
   },
 ) {
-  const { external, workspaceId } = options ?? {};
+  const { external, workspaceId, visibility } = options;
   const { task, activity } = await db.transaction(async (tx) => {
     // Lock the project first, as project and task moves do. The comment and
     // its event must use the same scope even when a move is waiting.
@@ -55,6 +57,7 @@ async function createComment(
         type: "comment",
         userId,
         content,
+        visibility,
         ...(external
           ? {
               externalUserName: external.userName,

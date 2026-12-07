@@ -1,0 +1,167 @@
+import { randomUUID } from "node:crypto";
+import { eq } from "drizzle-orm";
+import { beforeEach, describe, expect, it } from "vite-plus/test";
+import db, { schema } from "../../apps/api/src/database";
+import { resetTestDatabase } from "./helpers/database";
+import { createVisibilityWorkspace } from "./helpers/visibility/create-visibility-workspace";
+
+beforeEach(resetTestDatabase);
+
+async function readComment(id: string) {
+  return db.query.activityTable.findFirst({
+    where: eq(schema.activityTable.id, id),
+  });
+}
+
+describe("visibility: comments", () => {
+  it("staff comment defaults internal", async () => {
+    const ctx = await createVisibilityWorkspace();
+
+    const res = await ctx.asStaff(`/comment/${ctx.sharedTask.id}`, {
+      method: "POST",
+      body: { content: "Staff default comment" },
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { id: string; visibility: string };
+    expect(body.visibility).toBe("internal");
+    expect((await readComment(body.id))?.visibility).toBe("internal");
+  });
+
+  it("staff posts shared comment", async () => {
+    const ctx = await createVisibilityWorkspace();
+
+    const res = await ctx.asStaff(`/comment/${ctx.sharedTask.id}`, {
+      method: "POST",
+      body: { content: "Staff shared comment", visibility: "shared" },
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { id: string; visibility: string };
+    expect(body.visibility).toBe("shared");
+    expect((await readComment(body.id))?.visibility).toBe("shared");
+  });
+
+  it("client comment always shared", async () => {
+    const ctx = await createVisibilityWorkspace();
+
+    const res = await ctx.asClient(`/comment/${ctx.sharedTask.id}`, {
+      method: "POST",
+      body: { content: "Client comment", visibility: "internal" },
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { id: string; visibility: string };
+    expect(body.visibility).toBe("shared");
+    expect((await readComment(body.id))?.visibility).toBe("shared");
+  });
+
+  it("client cannot set comment visibility", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const created = await ctx.asClient(`/comment/${ctx.sharedTask.id}`, {
+      method: "POST",
+      body: { content: "Client's own comment" },
+    });
+    const { id } = (await created.json()) as { id: string };
+
+    const res = await ctx.asClient(`/comment/${id}`, {
+      method: "PUT",
+      body: { content: "Edited by client", visibility: "internal" },
+    });
+
+    expect(res.status).toBe(403);
+    expect((await readComment(id))?.content).toBe("Client's own comment");
+    expect((await readComment(id))?.visibility).toBe("shared");
+  });
+
+  it("author flips own comment visibility", async () => {
+    const ctx = await createVisibilityWorkspace();
+
+    const res = await ctx.asStaff(`/comment/${ctx.internalComment.id}`, {
+      method: "PUT",
+      body: { content: "Now shared", visibility: "shared" },
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { visibility: string };
+    expect(body.visibility).toBe("shared");
+    expect((await readComment(ctx.internalComment.id))?.visibility).toBe(
+      "shared",
+    );
+  });
+
+  it("comment list and activity feed hide internal comments", async () => {
+    const ctx = await createVisibilityWorkspace();
+
+    for (const path of [
+      `/comment/${ctx.sharedTask.id}`,
+      `/activity/${ctx.sharedTask.id}`,
+    ]) {
+      const clientRes = await ctx.asClient(path);
+      expect(clientRes.status).toBe(200);
+      const clientBody = await clientRes.text();
+      expect(clientBody).toContain(ctx.sharedComment.content);
+      expect(clientBody).not.toContain(ctx.internalComment.content as string);
+
+      const staffRes = await ctx.asStaff(path);
+      expect(staffRes.status).toBe(200);
+      const staffBody = await staffRes.text();
+      expect(staffBody).toContain(ctx.sharedComment.content);
+      expect(staffBody).toContain(ctx.internalComment.content as string);
+    }
+  });
+
+  it("workspace activity feed returns full page of visible rows", async () => {
+    const ctx = await createVisibilityWorkspace();
+
+    const sharedMarkers: string[] = [];
+    const internalMarkers: string[] = [];
+    const recent = new Date();
+    const older = new Date(Date.now() - 60 * 60 * 1000);
+
+    // Internal rows are the most recent, shared rows are older. A filter
+    // applied after an unfiltered top-N fetch would return an empty (or
+    // short) page for the client here, since the newest rows are all
+    // internal; a filter applied in the SQL WHERE clause before LIMIT
+    // returns every shared row regardless of recency.
+    for (let i = 0; i < 25; i++) {
+      const marker = `WORKSPACE-INTERNAL-${randomUUID()}`;
+      internalMarkers.push(marker);
+      await db.insert(schema.activityTable).values({
+        taskId: ctx.sharedTask.id,
+        type: "comment",
+        userId: ctx.staff.id,
+        content: marker,
+        visibility: "internal",
+        createdAt: recent,
+      });
+    }
+    for (let i = 0; i < 5; i++) {
+      const marker = `WORKSPACE-SHARED-${randomUUID()}`;
+      sharedMarkers.push(marker);
+      await db.insert(schema.activityTable).values({
+        taskId: ctx.sharedTask.id,
+        type: "comment",
+        userId: ctx.staff.id,
+        content: marker,
+        visibility: "shared",
+        createdAt: older,
+      });
+    }
+
+    const res = await ctx.asClient(`/activity/workspace/${ctx.workspace.id}`);
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as Array<{ excerpt: string | null }>;
+
+    // ctx's fixture already seeds one shared + one internal comment on the
+    // same task, so the client's visible total is the fixture's shared
+    // comment plus the five seeded here.
+    expect(body.length).toBe(6);
+    for (const marker of internalMarkers) {
+      expect(body.some((row) => row.excerpt?.includes(marker))).toBe(false);
+    }
+    for (const marker of sharedMarkers) {
+      expect(body.some((row) => row.excerpt?.includes(marker))).toBe(true);
+    }
+  });
+});

@@ -34,7 +34,7 @@ async function storedRolePermissions(
     );
 }
 
-function apiKeyPermissions(c: Context) {
+export function apiKeyPermissions(c: Context) {
   const apiKey = c.get("apiKey") as
     | { permissions?: Record<string, string[]> | null }
     | undefined;
@@ -110,7 +110,7 @@ export async function workspacePermissionChecker(
   };
 }
 
-async function memberRoles(
+export async function memberRoles(
   c: Context,
   workspaceId: string,
 ): Promise<{ roles: string[]; stored: StoredRolePermission[] }> {

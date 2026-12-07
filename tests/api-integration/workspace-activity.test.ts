@@ -80,6 +80,7 @@ describe("API integration: workspace activity", () => {
         type: "comment",
         userId: member.user.id,
         content: 'Reproduced <kaneo-mention id="u">@Alex</kaneo-mention>',
+        visibility: "shared",
         createdAt: new Date(now - DAY),
       },
       {
@@ -87,6 +88,7 @@ describe("API integration: workspace activity", () => {
         type: "comment",
         userId: member.user.id,
         content: "Too old to show",
+        visibility: "shared",
         createdAt: new Date(now - 45 * DAY),
       },
       {
@@ -94,6 +96,7 @@ describe("API integration: workspace activity", () => {
         type: "comment",
         userId: elsewhere.user.id,
         content: "Private to another workspace",
+        visibility: "shared",
         createdAt: new Date(now),
       },
     ]);
@@ -177,6 +180,7 @@ describe("API integration: workspace activity", () => {
         taskId: task.id,
         type: "comment",
         content: `Comment ${i}`,
+        visibility: "shared",
         createdAt: new Date(now - i * 1000),
       })),
     );

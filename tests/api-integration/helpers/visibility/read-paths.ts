@@ -105,4 +105,19 @@ export const VISIBILITY_READ_PATHS: ReadPath[] = [
     path: (c) => `/calendar-feed/${c.feedToken}/calendar.ics`,
     setup: insertFeed,
   },
+  {
+    name: "comments",
+    path: (c) => `/comment/${c.sharedTask.id}`,
+    staffControl: true,
+  },
+  {
+    name: "activity",
+    path: (c) => `/activity/${c.sharedTask.id}`,
+    staffControl: true,
+  },
+  {
+    name: "workspace activity",
+    path: (c) => `/activity/workspace/${c.workspace.id}`,
+    staffControl: true,
+  },
 ];

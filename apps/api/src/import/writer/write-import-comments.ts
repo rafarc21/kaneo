@@ -32,6 +32,11 @@ export async function writeImportComments(
         type: "comment",
         userId: importedBy,
         content: comment.body,
+        // Imported comments default internal per the plan's global
+        // constraints: inbound content that staff hasn't reviewed stays
+        // hidden from roles without comment:read_internal until someone
+        // flips it.
+        visibility: "internal" as const,
         externalUserName: (
           comment.author.name?.trim() ||
           comment.author.email?.trim() ||

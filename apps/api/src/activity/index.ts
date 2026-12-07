@@ -7,8 +7,11 @@ import {
   errorResponse,
   jsonResponse,
 } from "../openapi";
+import { requireAnyWorkspacePermission } from "../utils/require-any-workspace-permission";
 import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { COMMENT_WRITE_PERMISSIONS } from "../visibility/comment-write-permissions";
+import { resolveVisibilityAccess } from "../visibility/resolve-visibility-access";
 import createActivity from "./controllers/create-activity";
 import createComment from "./controllers/create-comment";
 import deleteComment from "./controllers/delete-comment";
@@ -113,7 +116,7 @@ const createCommentRoute = createRoute({
     "Add a comment to a task. Equivalent to POST /comment/{taskId}, kept for the activity-feed client.",
   middleware: [
     workspaceAccess.fromTaskId(),
-    requireWorkspacePermission({ task: ["update"] }),
+    requireAnyWorkspacePermission(COMMENT_WRITE_PERMISSIONS),
   ] as const,
   request: {
     body: {
@@ -125,7 +128,7 @@ const createCommentRoute = createRoute({
     200: jsonResponse("The created comment", activitySchema),
     400: errorResponse("Invalid body"),
     403: errorResponse(
-      "No access to the project, or missing task:update permission",
+      "No access to the project, or missing task:update/comment:create permission",
     ),
     404: errorResponse("Task not found"),
   },
@@ -140,7 +143,7 @@ const updateCommentRoute = createRoute({
   description: "Edit a comment. Only the comment's author may do this.",
   middleware: [
     workspaceAccess.fromActivity("activityId"),
-    requireWorkspacePermission({ task: ["update"] }),
+    requireAnyWorkspacePermission(COMMENT_WRITE_PERMISSIONS),
   ] as const,
   request: {
     body: {
@@ -167,7 +170,7 @@ const deleteCommentRoute = createRoute({
   description: "Delete a comment. Only the comment's author may do this.",
   middleware: [
     workspaceAccess.fromActivity("activityId"),
-    requireWorkspacePermission({ task: ["update"] }),
+    requireAnyWorkspacePermission(COMMENT_WRITE_PERMISSIONS),
   ] as const,
   request: {
     body: {
@@ -191,6 +194,7 @@ const activity = apiRouter<BaseVariables & { workspaceId: string }>()
       await getWorkspaceActivities(
         c.req.valid("param").workspaceId,
         c.get("userId"),
+        await resolveVisibilityAccess(c),
       ),
       200,
     ),
@@ -201,6 +205,7 @@ const activity = apiRouter<BaseVariables & { workspaceId: string }>()
         c.req.valid("param").taskId,
         c.get("userId"),
         c.req.valid("query").limit,
+        await resolveVisibilityAccess(c),
       ),
       200,
     ),
@@ -219,9 +224,15 @@ const activity = apiRouter<BaseVariables & { workspaceId: string }>()
   })
   .openapi(createCommentRoute, async (c) => {
     const { taskId, comment } = c.req.valid("json");
+    const access = await resolveVisibilityAccess(c);
+    // This alias has no visibility field in its body, so a caller who can
+    // read internal comments always gets "internal" here; everyone else
+    // always gets "shared", same fail-closed rule as POST /comment/{taskId}.
+    const visibility = access.comments ? "internal" : "shared";
     return c.json(
       await createComment(taskId, c.get("userId"), comment, {
         workspaceId: c.get("workspaceId"),
+        visibility,
       }),
       200,
     );

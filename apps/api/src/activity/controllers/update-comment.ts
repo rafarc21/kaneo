@@ -4,8 +4,14 @@ import db from "../../database";
 import { activityTable, taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { deleteOrphanedAssets } from "../../storage/cleanup-assets";
+import type { Visibility } from "../../visibility/visibility";
 
-async function updateComment(userId: string, id: string, content: string) {
+async function updateComment(
+  userId: string,
+  id: string,
+  content: string,
+  visibility?: Visibility,
+) {
   const [existing] = await db
     .select({
       id: activityTable.id,
@@ -30,7 +36,10 @@ async function updateComment(userId: string, id: string, content: string) {
 
   const [updated] = await db
     .update(activityTable)
-    .set({ content })
+    .set({
+      content,
+      ...(visibility !== undefined ? { visibility } : {}),
+    })
     .where(
       and(
         eq(activityTable.id, id),

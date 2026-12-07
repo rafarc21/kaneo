@@ -1,4 +1,5 @@
 import { z } from "../openapi";
+import { visibilitySchema } from "../visibility/visibility";
 
 export const taskIdParam = z.object({ taskId: z.string() });
 
@@ -19,8 +20,16 @@ export const createCommentBody = z.object({
       description:
         "The tool the comment was imported from. Supplying external attribution requires workspace:manage_settings.",
     }),
+  visibility: visibilitySchema.optional().openapi({
+    description:
+      "Defaults to 'internal' for callers with comment:read_internal, otherwise ignored and stored as 'shared'.",
+  }),
 });
 
 export const updateCommentBody = z.object({
   content: z.string().min(1).max(10_000),
+  visibility: visibilitySchema.optional().openapi({
+    description:
+      "Changes the comment's visibility. Only the author with comment:read_internal may set this; everyone else gets a 403 for including it.",
+  }),
 });

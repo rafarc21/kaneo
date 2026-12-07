@@ -1770,6 +1770,18 @@
           "eventData": {
             "description": "Type-specific payload. For status_changed, oldStatus/newStatus are slugs and oldStatusName/newStatusName carry current configured column names when available."
           },
+          "visibility": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "shared",
+              "internal",
+              null
+            ],
+            "description": "Set for comment activities ('shared' or 'internal'). Null for every other activity type."
+          },
           "excerpt": {
             "type": [
               "string",
@@ -1830,6 +1842,7 @@
           "id",
           "type",
           "createdAt",
+          "visibility",
           "excerpt",
           "userId",
           "userName",
@@ -1879,6 +1892,18 @@
           "eventData": {
             "description": "Type-specific payload, e.g. { oldStatus, newStatus } for status_changed. Null for plain comments."
           },
+          "visibility": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "shared",
+              "internal",
+              null
+            ],
+            "description": "Set for comment activities ('shared' or 'internal'). Null for every other activity type."
+          },
           "externalUserName": {
             "type": [
               "string",
@@ -1914,6 +1939,7 @@
           "updatedAt",
           "userId",
           "content",
+          "visibility",
           "externalUserName",
           "externalUserAvatar",
           "externalSource",
@@ -16303,7 +16329,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing task:update permission",
+            "description": "No access to the project, or missing task:update/comment:create permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -16502,7 +16528,7 @@
           "Comments"
         ],
         "summary": "Get task comments",
-        "description": "Get every comment on a task, oldest first, each with its author's name and avatar.",
+        "description": "Get every comment on a task, oldest first, each with its author's name and avatar. Internal comments are omitted for callers without comment:read_internal.",
         "parameters": [
           {
             "schema": {
@@ -16568,7 +16594,7 @@
           "Comments"
         ],
         "summary": "Create task comment",
-        "description": "Add a comment to a task. Mentions in the content notify the mentioned users, and the assignee is notified too. Returns the stored activity row, which carries no author object -- read the list route for that.",
+        "description": "Add a comment to a task. Mentions in the content notify the mentioned users, and the assignee is notified too. Returns the stored activity row, which carries no author object -- read the list route for that. Defaults to internal visibility for callers with comment:read_internal; everyone else's comment is always stored as shared.",
         "parameters": [
           {
             "schema": {
@@ -16607,6 +16633,14 @@
                       "kaneo"
                     ],
                     "description": "The tool the comment was imported from. Supplying external attribution requires workspace:manage_settings."
+                  },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Defaults to 'internal' for callers with comment:read_internal, otherwise ignored and stored as 'shared'."
                   }
                 },
                 "required": [
@@ -16648,7 +16682,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, missing task:update permission, or external attribution without workspace:manage_settings",
+            "description": "No access to the project, missing task:update/comment:create permission, or external attribution without workspace:manage_settings",
             "content": {
               "application/json": {
                 "schema": {
@@ -16680,7 +16714,7 @@
           "Comments"
         ],
         "summary": "Update task comment",
-        "description": "Edit a comment. Only the comment's author may do this.",
+        "description": "Edit a comment. Only the comment's author may do this. Changing visibility additionally requires comment:read_internal.",
         "parameters": [
           {
             "schema": {
@@ -16702,6 +16736,14 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 10000
+                  },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Changes the comment's visibility. Only the author with comment:read_internal may set this; everyone else gets a 403 for including it."
                   }
                 },
                 "required": [
@@ -16743,7 +16785,7 @@
             }
           },
           "403": {
-            "description": "Not the author, or missing task:update permission",
+            "description": "Not the author, missing task:update/comment:create permission, or missing comment:read_internal to change visibility",
             "content": {
               "application/json": {
                 "schema": {
@@ -16806,7 +16848,7 @@
             }
           },
           "403": {
-            "description": "Not the author, or missing task:update permission",
+            "description": "Not the author, or missing task:update/comment:create permission",
             "content": {
               "application/json": {
                 "schema": {

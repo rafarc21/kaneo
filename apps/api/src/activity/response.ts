@@ -1,4 +1,5 @@
 import { responseTimestamp, z } from "../openapi";
+import { visibilitySchema } from "../visibility/visibility";
 
 const activityTypeDescription =
   "One of: comment, task, create, status_changed, priority_changed, assignee_changed, unassigned, due_date_changed, title_changed, description_changed.";
@@ -15,6 +16,10 @@ export const activitySchema = z
     eventData: z.unknown().openapi({
       description:
         "Type-specific payload, e.g. { oldStatus, newStatus } for status_changed. Null for plain comments.",
+    }),
+    visibility: visibilitySchema.nullable().openapi({
+      description:
+        "Set for comment activities ('shared' or 'internal'). Null for every other activity type.",
     }),
     externalUserName: z.string().nullable().openapi({
       description: "Set when the activity was imported from another tool.",
@@ -39,6 +44,10 @@ export const workspaceActivityListSchema = z.array(
       eventData: z.unknown().openapi({
         description:
           "Type-specific payload. For status_changed, oldStatus/newStatus are slugs and oldStatusName/newStatusName carry current configured column names when available.",
+      }),
+      visibility: visibilitySchema.nullable().openapi({
+        description:
+          "Set for comment activities ('shared' or 'internal'). Null for every other activity type.",
       }),
       excerpt: z.string().nullable().openapi({
         description:
