@@ -3394,7 +3394,13 @@
 			},
 			"importedFrom": "Importado de {{source}}",
 			"importedBy": "Importado por {{name}}",
-			"commentedOnForge": "comentou no {{forge}}"
+			"commentedOnForge": "comentou no {{forge}}",
+			"visibility": {
+				"internal": "Internal",
+				"internalMarker": "Internal comment",
+				"shared": "Shared",
+				"toggle": "Change comment visibility"
+			}
 		},
 		"movedFromOtherProject": "moveu a tarefa de outro projeto para \"{{to}}\""
 	},

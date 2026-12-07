@@ -3446,7 +3446,13 @@
 			},
 			"importedFrom": "Imported from {{source}}",
 			"importedBy": "Imported by {{name}}",
-			"commentedOnForge": "прокоментував на {{forge}}"
+			"commentedOnForge": "прокоментував на {{forge}}",
+			"visibility": {
+				"internal": "Internal",
+				"internalMarker": "Internal comment",
+				"shared": "Shared",
+				"toggle": "Change comment visibility"
+			}
 		},
 		"moved": "перемістив завдання з «{{from}}» до «{{to}}»",
 		"created": "створив це завдання",

@@ -3454,7 +3454,13 @@
 			},
 			"importedFrom": "Импортировано из {{source}}",
 			"importedBy": "Импортировано пользователем {{name}}",
-			"commentedOnForge": "прокомментировал на {{forge}}"
+			"commentedOnForge": "прокомментировал на {{forge}}",
+			"visibility": {
+				"internal": "Internal",
+				"internalMarker": "Internal comment",
+				"shared": "Shared",
+				"toggle": "Change comment visibility"
+			}
 		},
 		"moved": "переместил задачу из «{{from}}» в «{{to}}»",
 		"created": "создал эту задачу",

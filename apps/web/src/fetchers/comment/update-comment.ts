@@ -1,16 +1,23 @@
 import { client } from "@kaneo/libs";
-import type { InferRequestType } from "hono/client";
 import { HttpError } from "@/lib/http-error";
+import type { Visibility } from "@/types/task";
 
-export type UpdateCommentRequest = InferRequestType<
-  (typeof client)["activity"]["comment"]["$put"]
->["json"];
+export type UpdateCommentRequest = {
+  activityId: string;
+  comment: string;
+  visibility?: Visibility;
+};
 
-async function updateComment({ activityId, comment }: UpdateCommentRequest) {
-  const response = await client.activity.comment.$put({
+async function updateComment({
+  activityId,
+  comment,
+  visibility,
+}: UpdateCommentRequest) {
+  const response = await client.comment[":id"].$put({
+    param: { id: activityId },
     json: {
-      activityId,
-      comment,
+      content: comment,
+      ...(visibility ? { visibility } : {}),
     },
   });
 
