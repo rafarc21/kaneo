@@ -12,8 +12,21 @@ import {
   projectTable,
   taskRelationTable,
 } from "../../database/schema";
+import {
+  SHARED_ONLY,
+  type VisibilityAccess,
+} from "../../visibility/visibility-access";
+import { visibleTaskCondition } from "../../visibility/visible-task-condition";
 
-async function getTask(taskId: string, board = false, userId?: string) {
+async function getTask(
+  taskId: string,
+  board = false,
+  userId?: string,
+  // Fail closed: a caller that forgets to resolve the request's visibility
+  // access never sees an internal parent/subtask through these secondary
+  // queries, even though the main task row was already checked upstream.
+  access: VisibilityAccess = SHARED_ONLY,
+) {
   const task = await db
     .select({
       id: taskTable.id,
@@ -65,6 +78,7 @@ async function getTask(taskId: string, board = false, userId?: string) {
         eq(taskRelationTable.targetTaskId, taskId),
         eq(taskRelationTable.relationType, "subtask"),
         eq(parent.projectId, result.projectId),
+        visibleTaskCondition(access, parent.visibility),
       ),
     );
   const counts = await boundedTaskRead((tx) =>
@@ -74,6 +88,7 @@ async function getTask(taskId: string, board = false, userId?: string) {
       workspaceId,
       false,
       userId,
+      access,
     ),
   );
   return {

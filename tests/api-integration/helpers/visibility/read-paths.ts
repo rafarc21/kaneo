@@ -30,4 +30,13 @@ export const VISIBILITY_READ_PATHS: ReadPath[] = [
     path: (c) => `/time-entry/task/${c.sharedTask.id}`,
     clientStatus: 403,
   },
+  {
+    name: "board/list/calendar",
+    path: (c) => `/task/tasks/${c.project.id}`,
+    staffControl: true,
+  },
+  {
+    name: "relations + subtask counts (detail)",
+    path: (c) => `/task/${c.sharedTask.id}?view=board`,
+  },
 ];

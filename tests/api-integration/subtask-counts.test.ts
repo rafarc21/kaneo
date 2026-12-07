@@ -33,6 +33,10 @@ async function addTask(projectId: string, status = "to-do") {
       title: "Task",
       status,
       number: null,
+      // These tests are about subtask counting, not visibility; keep tasks
+      // reachable through the public board like before the visibility
+      // feature existed.
+      visibility: "shared",
     })
     .returning();
   return task;

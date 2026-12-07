@@ -921,6 +921,7 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
         c.req.valid("param").projectId,
         query,
         after,
+        await resolveVisibilityAccess(c),
       ),
       200,
     );
@@ -940,8 +941,13 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(listTasksRoute, async (c) => {
     const { projectId } = c.req.valid("param");
     const filters = c.req.valid("query") || {};
+    const access = await resolveVisibilityAccess(c);
 
-    const tasks = await getTasks(projectId, filters, c.get("userId"));
+    const tasks = await getTasks(
+      projectId,
+      { ...filters, access },
+      c.get("userId"),
+    );
 
     return c.json(tasks, 200);
   })
@@ -1078,6 +1084,7 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       id,
       c.req.valid("query").view === "board",
       c.get("userId"),
+      await resolveVisibilityAccess(c),
     );
 
     return c.json(task, 200);
