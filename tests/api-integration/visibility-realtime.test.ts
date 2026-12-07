@@ -1,0 +1,244 @@
+import { once } from "node:events";
+import type { IncomingMessage } from "node:http";
+import { createRequire } from "node:module";
+import {
+  afterEach,
+  beforeEach,
+  describe,
+  expect,
+  it,
+  vi,
+} from "vite-plus/test";
+import { serve } from "../../apps/api/node_modules/@hono/node-server";
+import type { NodeWebSocket } from "../../apps/api/node_modules/@hono/node-ws";
+import { auth } from "../../apps/api/src/auth";
+import { createApp } from "../../apps/api/src/index";
+import {
+  initializeWebSocketAdapter,
+  shutdownWebSocketAdapter,
+} from "../../apps/api/src/ws";
+import { resetTestDatabase } from "./helpers/database";
+import { createVisibilityWorkspace } from "./helpers/visibility/create-visibility-workspace";
+
+// Real sockets, same harness as websocket-security.test.ts: a bundled
+// Hono/node-ws server with the actual `ws` client the API's own dependency
+// ships, so the handshake, auth and delivery path under test is the real one.
+type Socket = NodeWebSocket["wss"]["clients"] extends Set<infer S> ? S : never;
+const apiRequire = createRequire(
+  new URL("../../apps/api/package.json", import.meta.url),
+);
+const nodeWsRequire = createRequire(apiRequire.resolve("@hono/node-ws"));
+const WebSocket: new (
+  url: string,
+  options: { headers: Record<string, string> },
+) => Socket = nodeWsRequire("ws").WebSocket;
+
+let server: ReturnType<typeof serve>;
+let baseUrl: string;
+const sockets: Socket[] = [];
+
+async function connect(path: string, headers: Record<string, string>) {
+  const socket = new WebSocket(`${baseUrl}/api/ws/${path}`, { headers });
+  sockets.push(socket);
+  socket.on("error", () => {});
+  const status = await new Promise<number>((resolve) => {
+    socket.once("open", () => resolve(101));
+    socket.once(
+      "unexpected-response",
+      (_request: unknown, response: IncomingMessage) => {
+        response.resume();
+        resolve(response.statusCode ?? 0);
+        socket.terminate();
+      },
+    );
+  });
+  return { socket, status };
+}
+
+beforeEach(resetTestDatabase);
+
+afterEach(async () => {
+  await shutdownWebSocketAdapter();
+  for (const socket of sockets.splice(0)) socket.terminate();
+  if (server)
+    await new Promise<void>((resolve, reject) =>
+      server.close((error) => (error ? reject(error) : resolve())),
+    );
+});
+
+async function setUpRealtimeWorkspace() {
+  const ctx = await createVisibilityWorkspace();
+
+  const staffMock = vi.spyOn(auth.api, "getSession");
+  staffMock.mockResolvedValue({
+    session: {
+      id: `session-${ctx.staff.id}`,
+      token: `token-${ctx.staff.id}`,
+      userId: ctx.staff.id,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ipAddress: null,
+      userAgent: null,
+    },
+    user: ctx.staff,
+  });
+  const staffSession = await auth.api.getSession({ headers: new Headers() });
+  staffMock.mockResolvedValue({
+    session: {
+      id: `session-${ctx.client.id}`,
+      token: `token-${ctx.client.id}`,
+      userId: ctx.client.id,
+      expiresAt: new Date(Date.now() + 60 * 60 * 1000),
+      createdAt: new Date(),
+      updatedAt: new Date(),
+      ipAddress: null,
+      userAgent: null,
+    },
+    user: ctx.client,
+  });
+  const clientSession = await auth.api.getSession({ headers: new Headers() });
+  staffMock.mockImplementation(async ({ headers }) => {
+    const h = new Headers(headers);
+    if (h.get("cookie") === "test-session=staff") return staffSession;
+    if (h.get("cookie") === "test-session=client") return clientSession;
+    return null;
+  });
+
+  const created = createApp();
+  server = serve({ fetch: created.app.fetch, hostname: "127.0.0.1", port: 0 });
+  created.injectWebSocket(server);
+  if (!server.listening) await once(server, "listening");
+  const address = server.address();
+  if (!address || typeof address === "string") throw new Error("No test port");
+  baseUrl = `ws://127.0.0.1:${address.port}`;
+
+  await initializeWebSocketAdapter();
+
+  const staffHeaders = {
+    cookie: "test-session=staff",
+    origin: "http://localhost:5173",
+  };
+  const clientHeaders = {
+    cookie: "test-session=client",
+    origin: "http://localhost:5173",
+  };
+
+  return { ctx, staffHeaders, clientHeaders };
+}
+
+describe("visibility: realtime project broadcasts", () => {
+  it("internal task events skip client sockets", async () => {
+    const { ctx, staffHeaders, clientHeaders } = await setUpRealtimeWorkspace();
+
+    // A distinct windowId keeps staff's own observing socket from being
+    // excluded as "the initiating window" of its own PATCH below.
+    const staff = await connect(
+      `${ctx.project.id}?windowId=observer`,
+      staffHeaders,
+    );
+    const client = await connect(ctx.project.id, clientHeaders);
+    expect(staff.status).toBe(101);
+    expect(client.status).toBe(101);
+
+    const leaked = vi.fn();
+    client.socket.on("message", leaked);
+
+    const res = await ctx.asStaff(`/task/${ctx.internalTask.id}`, {
+      method: "PATCH",
+      body: { title: "Updated internal title" },
+    });
+    expect(res.status).toBe(200);
+
+    const staffMessage = once(staff.socket, "message");
+    const parsed = JSON.parse((await staffMessage)[0].toString());
+    expect(parsed.taskId).toBe(ctx.internalTask.id);
+    expect(parsed.taskVisibility).toBe("internal");
+    expect(leaked).not.toHaveBeenCalled();
+  });
+
+  it("flip to internal sends TASK_DELETED to non-readers", async () => {
+    const { ctx, clientHeaders } = await setUpRealtimeWorkspace();
+
+    const client = await connect(ctx.project.id, clientHeaders);
+    expect(client.status).toBe(101);
+
+    const flip = await ctx.asStaff(`/task/visibility/${ctx.sharedTask.id}`, {
+      method: "PUT",
+      body: { visibility: "internal" },
+    });
+    expect(flip.status).toBe(200);
+
+    const message = once(client.socket, "message");
+    expect(JSON.parse((await message)[0].toString())).toEqual({
+      type: "TASK_DELETED",
+      projectId: ctx.project.id,
+      taskId: ctx.sharedTask.id,
+    });
+    // The socket stays open; only the message content was filtered.
+    expect(client.socket.readyState).toBe(1);
+  });
+
+  it("internal comment updates skip client sockets", async () => {
+    const { ctx, staffHeaders, clientHeaders } = await setUpRealtimeWorkspace();
+
+    // A distinct windowId keeps staff's own observing socket from being
+    // excluded as "the initiating window" of its own comment post below.
+    const staff = await connect(
+      `${ctx.project.id}?windowId=observer`,
+      staffHeaders,
+    );
+    const client = await connect(ctx.project.id, clientHeaders);
+    expect(staff.status).toBe(101);
+    expect(client.status).toBe(101);
+
+    const leaked = vi.fn();
+    client.socket.on("message", leaked);
+
+    const res = await ctx.asStaff(`/comment/${ctx.sharedTask.id}`, {
+      method: "POST",
+      body: { content: "Internal note", visibility: "internal" },
+    });
+    expect(res.status).toBe(200);
+
+    const staffMessage = once(staff.socket, "message");
+    const parsed = JSON.parse((await staffMessage)[0].toString());
+    expect(parsed.type).toBe("COMMENT_UPDATED");
+    expect(parsed.commentVisibility).toBe("internal");
+    expect(leaked).not.toHaveBeenCalled();
+  });
+
+  it("reorder payload strips internal ids for client", async () => {
+    const { ctx, staffHeaders, clientHeaders } = await setUpRealtimeWorkspace();
+
+    const staff = await connect(ctx.project.id, staffHeaders);
+    const client = await connect(ctx.project.id, clientHeaders);
+    expect(staff.status).toBe(101);
+    expect(client.status).toBe(101);
+
+    const res = await ctx.asStaff("/task/reorder", {
+      method: "POST",
+      body: {
+        projectId: ctx.project.id,
+        tasks: [
+          { id: ctx.internalTask.id, position: 0 },
+          { id: ctx.sharedTask.id, position: 1 },
+        ],
+      },
+    });
+    expect(res.status).toBe(200);
+
+    const [staffMessage, clientMessage] = await Promise.all([
+      once(staff.socket, "message"),
+      once(client.socket, "message"),
+    ]);
+    const staffParsed = JSON.parse(staffMessage[0].toString());
+    const clientParsed = JSON.parse(clientMessage[0].toString());
+    expect(
+      staffParsed.tasks.map((task: { id: string }) => task.id).sort(),
+    ).toEqual([ctx.internalTask.id, ctx.sharedTask.id].sort());
+    expect(clientParsed.tasks.map((task: { id: string }) => task.id)).toEqual([
+      ctx.sharedTask.id,
+    ]);
+  });
+});

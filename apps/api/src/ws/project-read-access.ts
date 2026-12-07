@@ -5,6 +5,11 @@ import { rolesAllow, satisfies } from "../utils/role-permissions";
 import { splitRoles } from "../utils/split-roles";
 import { notBannedCondition } from "../utils/user-ban";
 import { parsePermissions } from "../utils/verify-api-key";
+import { filterInternalReaders } from "../visibility/filter-internal-readers";
+import {
+  COMMENT_READ_INTERNAL,
+  TASK_READ_INTERNAL,
+} from "../visibility/read-internal-permissions";
 import { PROJECT_READ_PERMISSIONS } from "./project-read-permissions";
 
 export async function getProjectReadAccess(
@@ -15,7 +20,13 @@ export async function getProjectReadAccess(
   const readers = new Set<string>();
   const apiKeys = new Map<string, string>();
   const userIds = [...new Set(recipients.map((conn) => conn.userId))];
-  if (userIds.length === 0) return { readers, apiKeys };
+  if (userIds.length === 0)
+    return {
+      readers,
+      apiKeys,
+      internalTaskReaders: new Set<string>(),
+      internalCommentReaders: new Set<string>(),
+    };
 
   const roleNames = [
     ...new Set(members.flatMap((member) => splitRoles(member.role))),
@@ -91,5 +102,14 @@ export async function getProjectReadAccess(
       }
     }
   }
-  return { readers, apiKeys };
+  // Among the readers, which also hold the two independent read_internal
+  // grants -- reused from the batch helper the notification fan-out and
+  // other read paths already use for this exact "which of these N users can
+  // see this" check.
+  const [internalTaskReaders, internalCommentReaders] = await Promise.all([
+    filterInternalReaders(workspaceId, readers, TASK_READ_INTERNAL),
+    filterInternalReaders(workspaceId, readers, COMMENT_READ_INTERNAL),
+  ]);
+
+  return { readers, apiKeys, internalTaskReaders, internalCommentReaders };
 }
