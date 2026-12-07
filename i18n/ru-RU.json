@@ -946,7 +946,13 @@
 			"moveDialogTitle": "Переместить в другую рабочую область?",
 			"moveTargetLabel": "Рабочая область",
 			"moving": "Перемещение...",
-			"tasksTitle": "Задачи"
+			"tasksTitle": "Задачи",
+			"defaultTaskVisibility": {
+				"description": "What new tasks in this project default to.",
+				"internal": "Internal",
+				"label": "New task visibility",
+				"shared": "Shared"
+			}
 		},
 		"projectIntegrations": {
 			"pageTitle": "Интеграции",

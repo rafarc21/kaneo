@@ -946,7 +946,13 @@
 			"moveDialogTitle": "Перемістити до іншого робочого простору?",
 			"moveTargetLabel": "Робочий простір",
 			"moving": "Переміщення...",
-			"tasksTitle": "Завдання"
+			"tasksTitle": "Завдання",
+			"defaultTaskVisibility": {
+				"description": "What new tasks in this project default to.",
+				"internal": "Internal",
+				"label": "New task visibility",
+				"shared": "Shared"
+			}
 		},
 		"projectIntegrations": {
 			"pageTitle": "Інтеґрації",

@@ -1183,7 +1183,13 @@
 			"moveDialogTitle": "Chuyển sang không gian làm việc khác?",
 			"moveTargetLabel": "Không gian làm việc",
 			"moving": "Đang chuyển...",
-			"tasksTitle": "Công việc"
+			"tasksTitle": "Công việc",
+			"defaultTaskVisibility": {
+				"description": "What new tasks in this project default to.",
+				"internal": "Internal",
+				"label": "New task visibility",
+				"shared": "Shared"
+			}
 		},
 		"projectIntegrations": {
 			"pageTitle": "Tích hợp",

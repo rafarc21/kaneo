@@ -547,6 +547,14 @@
           "includeSubtasks": {
             "type": "boolean"
           },
+          "defaultTaskVisibility": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "internal"
+            ],
+            "description": "Suggested visibility for new tasks created in this project."
+          },
           "workspaceId": {
             "type": "string"
           },

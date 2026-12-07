@@ -15,10 +15,19 @@ async function updateProject({
   description,
   isPublic,
   includeSubtasks,
+  defaultTaskVisibility,
 }: UpdateProjectRequest) {
   const response = await client.project[":id"].$put({
     param: { id },
-    json: { name, icon, slug, description, isPublic, includeSubtasks },
+    json: {
+      name,
+      icon,
+      slug,
+      description,
+      isPublic,
+      includeSubtasks,
+      defaultTaskVisibility,
+    },
   });
 
   if (!response.ok) {

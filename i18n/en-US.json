@@ -1874,6 +1874,12 @@
 			"title": "General",
 			"subtitle": "The name, key, and look of {{name}}.",
 			"projectInfoTitle": "Project",
+			"defaultTaskVisibility": {
+				"label": "New task visibility",
+				"description": "What new tasks in this project default to.",
+				"shared": "Shared",
+				"internal": "Internal"
+			},
 			"iconLabel": "Icon",
 			"iconHint": "Shown in the sidebar and project lists.",
 			"pickIconTitle": "Pick icon",

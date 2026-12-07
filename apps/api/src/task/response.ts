@@ -162,6 +162,10 @@ export const boardSchema = z
         }),
         isPublic: z.boolean().nullable(),
         includeSubtasks: z.boolean().optional(),
+        defaultTaskVisibility: visibilitySchema.optional().openapi({
+          description:
+            "Suggested visibility for new tasks created in this project.",
+        }),
         workspaceId: z.string(),
         backgroundVersion: z.string().nullable(),
         columns: z.array(boardColumnSchema),
