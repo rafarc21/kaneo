@@ -912,6 +912,20 @@
           "lastTaskNumber": {
             "type": "number",
             "description": "Highest task number issued in this project; the next task gets this plus one."
+          },
+          "totalsFieldId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Custom field (type `number`) whose values are summed per board column. Null disables totals."
+          },
+          "groupByFieldId": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "description": "Custom field (type `dropdown`) used to split each column's total into one sum per option. Null shows a single total."
           }
         },
         "required": [
@@ -926,7 +940,9 @@
           "isPublic",
           "archivedAt",
           "position",
-          "lastTaskNumber"
+          "lastTaskNumber",
+          "totalsFieldId",
+          "groupByFieldId"
         ]
       },
       "ProjectListItem": {
@@ -11294,6 +11310,18 @@
                   },
                   "includeSubtasks": {
                     "type": "boolean"
+                  },
+                  "totalsFieldId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
+                  },
+                  "groupByFieldId": {
+                    "type": [
+                      "string",
+                      "null"
+                    ]
                   }
                 },
                 "required": [
