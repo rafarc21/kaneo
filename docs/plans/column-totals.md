@@ -100,3 +100,7 @@ Rules to test (`compute-column-totals.test.ts`, colocated):
 - `pnpm openapi:check` (no-fix, confirm clean after the earlier fix run).
 - `pnpm i18n:check` (no-fix, confirm clean after the earlier fix run).
 - Browser screenshots via ego-browser for the two totals display modes + settings UI.
+
+## Amendment: board endpoint exposure
+
+Project API (`PUT /project/{id}`) and schema already carried `totalsFieldId`/`groupByFieldId`, but board endpoint (`GET /tasks/{projectId}`, the one `useGetTasks` actually calls for both kanban board and project-settings page) didn't return them — settings UI couldn't rehydrate on reload, column header had nothing to read. Fix: pure passthrough, two fields added to `boardSchema`'s `data` object in `apps/api/src/task/response.ts` and to the returned object in `apps/api/src/task/controllers/get-tasks.ts`'s `getTasksPage` (columns already selected via `getTableColumns(projectTable)`, no query change). No filtering/permission/query-shape logic touched, so it stays out of feat/hidden-items' way.
