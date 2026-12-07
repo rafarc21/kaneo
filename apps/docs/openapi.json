@@ -313,6 +313,14 @@
             "items": {
               "$ref": "#/components/schemas/TaskExternalLink"
             }
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "internal"
+            ],
+            "description": "Who can see the item: 'shared' is visible to everyone with task read access, 'internal' is hidden from roles without read_internal."
           }
         },
         "required": [
@@ -334,7 +342,8 @@
           "projectId",
           "subtaskCounts",
           "labels",
-          "externalLinks"
+          "externalLinks",
+          "visibility"
         ]
       },
       "TaskRecurrence": {
@@ -1364,6 +1373,14 @@
                 "value"
               ]
             }
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "internal"
+            ],
+            "description": "Who can see the item: 'shared' is visible to everyone with task read access, 'internal' is hidden from roles without read_internal."
           }
         },
         "required": [
@@ -1378,7 +1395,8 @@
           "priority",
           "startDate",
           "dueDate",
-          "createdAt"
+          "createdAt",
+          "visibility"
         ]
       },
       "TaskByTicketId": {
@@ -1497,6 +1515,34 @@
           "task",
           "sourceProjectId",
           "destinationProjectId"
+        ]
+      },
+      "TaskVisibilityResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "internal"
+            ],
+            "description": "Who can see the item: 'shared' is visible to everyone with task read access, 'internal' is hidden from roles without read_internal."
+          },
+          "cascadedTaskIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Subtask descendants whose visibility actually changed to internal as a result of this call."
+          }
+        },
+        "required": [
+          "id",
+          "visibility",
+          "cascadedTaskIds"
         ]
       },
       "TaskExport": {
@@ -13444,6 +13490,14 @@
                         "value"
                       ]
                     }
+                  },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Defaults to the project's defaultTaskVisibility. Setting 'internal' without task:read_internal is silently coerced to 'shared'."
                   }
                 },
                 "required": [
@@ -14242,6 +14296,104 @@
           },
           "409": {
             "description": "Task or project moved concurrently; retry the move",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/ApiKeyRateLimited"
+          }
+        }
+      }
+    },
+    "/task/visibility/{id}": {
+      "put": {
+        "operationId": "updateTaskVisibility",
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Set task visibility",
+        "description": "Mark a task shared or internal. Setting internal cascades to every subtask descendant. Setting shared is rejected while the task's parent is internal; flip the parent first. Never available through the full-body task update.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Who can see the item: 'shared' is visible to everyone with task read access, 'internal' is hidden from roles without read_internal."
+                  }
+                },
+                "required": [
+                  "visibility"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The task's new visibility and any subtask descendants it cascaded to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskVisibilityResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No access to the project, or missing task:update or task:read_internal permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Task's parent is internal; it can't be set shared",
             "content": {
               "application/json": {
                 "schema": {

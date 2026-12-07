@@ -8,6 +8,7 @@ import {
 } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { assertProjectAccess } from "../../project-access/assert-project-access";
+import { listSubtaskDescendantIds } from "../../task/list-subtask-descendant-ids";
 
 async function createTaskRelation({
   sourceTaskId,
@@ -50,6 +51,7 @@ async function createTaskRelation({
         id: taskTable.id,
         projectId: taskTable.projectId,
         workspaceId: projectTable.workspaceId,
+        visibility: taskTable.visibility,
       })
       .from(taskTable)
       .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
@@ -126,6 +128,20 @@ async function createTaskRelation({
       throw new HTTPException(500, {
         message: "Failed to create task relation",
       });
+    }
+
+    // A subtask linked under an internal parent inherits internal
+    // immediately, along with any descendants it already had -- a hidden
+    // parent can't have a visible child anywhere in its tree.
+    if (relationType === "subtask" && sourceTask.visibility === "internal") {
+      const existingDescendantIds = await listSubtaskDescendantIds(
+        tx,
+        targetTaskId,
+      );
+      await tx
+        .update(taskTable)
+        .set({ visibility: "internal" })
+        .where(inArray(taskTable.id, [targetTaskId, ...existingDescendantIds]));
     }
 
     return { relation, sourceTask };

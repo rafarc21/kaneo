@@ -35,6 +35,7 @@ import {
   validateDateRange,
 } from "../utils/validate-dates";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { resolveVisibilityAccess } from "../visibility/resolve-visibility-access";
 import bulkUpdateTasks from "./controllers/bulk-update-tasks";
 import createTask from "./controllers/create-task";
 import deleteTask from "./controllers/delete-task";
@@ -66,6 +67,7 @@ import updateTaskPriority from "./controllers/update-task-priority";
 import updateTaskRecurrence from "./controllers/update-task-recurrence";
 import updateTaskStatus from "./controllers/update-task-status";
 import updateTaskTitle from "./controllers/update-task-title";
+import updateTaskVisibility from "./controllers/update-task-visibility";
 import {
   getDeferredDescriptionMatches,
   getDescriptionPage,
@@ -84,6 +86,7 @@ import {
   taskExportSchema,
   taskImportResultSchema,
   taskSchema,
+  taskVisibilityResultSchema,
   taskWithAssigneeSchema,
 } from "./response";
 import {
@@ -114,6 +117,7 @@ import {
   updateStatusBody,
   updateTaskBody,
   updateTitleBody,
+  updateVisibilityBody,
 } from "./schema";
 
 const listAssignedTasksRoute = createRoute({
@@ -420,6 +424,38 @@ const moveTaskRoute = createRoute({
     ),
     404: errorResponse("Task or destination project not found"),
     409: errorResponse("Task or project moved concurrently; retry the move"),
+  },
+});
+
+const updateTaskVisibilityRoute = createRoute({
+  method: "put",
+  operationId: "updateTaskVisibility",
+  path: "/visibility/{id}",
+  tags: ["Tasks"],
+  summary: "Set task visibility",
+  description:
+    "Mark a task shared or internal. Setting internal cascades to every subtask descendant. Setting shared is rejected while the task's parent is internal; flip the parent first. Never available through the full-body task update.",
+  middleware: [
+    workspaceAccess.fromTask(),
+    requireWorkspacePermission({ task: ["update", "read_internal"] }),
+  ] as const,
+  request: {
+    params: taskParam,
+    body: {
+      required: true,
+      content: { "application/json": { schema: updateVisibilityBody } },
+    },
+  },
+  responses: {
+    200: jsonResponse(
+      "The task's new visibility and any subtask descendants it cascaded to",
+      taskVisibilityResultSchema,
+    ),
+    403: errorResponse(
+      "No access to the project, or missing task:update or task:read_internal permission",
+    ),
+    404: errorResponse("Task not found"),
+    409: errorResponse("Task's parent is internal; it can't be set shared"),
   },
 });
 
@@ -977,6 +1013,7 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       recurrence,
       customFields,
       draftAssetIds,
+      visibility,
     } = c.req.valid("json");
 
     const parsedStartDate =
@@ -1003,6 +1040,8 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       recurrence,
       customFields,
       draftAssetIds,
+      visibility,
+      canReadInternal: (await resolveVisibilityAccess(c)).tasks,
     });
 
     return c.json(task, 200);
@@ -1054,6 +1093,14 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       destinationStatus,
       currentUserId,
     });
+
+    return c.json(result, 200);
+  })
+  .openapi(updateTaskVisibilityRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    const { visibility } = c.req.valid("json");
+
+    const result = await updateTaskVisibility(id, visibility, c.get("userId"));
 
     return c.json(result, 200);
   })
@@ -1131,8 +1178,14 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
     const { projectId } = c.req.valid("param");
     const { tasks } = c.req.valid("json");
     const currentUserId = c.get("userId");
+    const canReadInternal = (await resolveVisibilityAccess(c)).tasks;
 
-    const result = await importTasks(projectId, tasks, currentUserId);
+    const result = await importTasks(
+      projectId,
+      tasks,
+      currentUserId,
+      canReadInternal,
+    );
 
     return c.json(result, 200);
   })

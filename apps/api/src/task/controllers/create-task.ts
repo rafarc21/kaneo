@@ -7,6 +7,7 @@ import {
   columnTable,
   customFieldDefinitionTable,
   customFieldValueTable,
+  projectTable,
   taskTable,
   userTable,
 } from "../../database/schema";
@@ -21,6 +22,7 @@ import {
   assertAssignableUser,
   getProjectWorkspaceId,
 } from "../../utils/assert-assignable-user";
+import type { Visibility } from "../../visibility/visibility";
 import type { TaskRecurrence } from "../recurrence/schema";
 import {
   assertRequiredCustomFields,
@@ -64,6 +66,8 @@ async function createTask({
   recurrence,
   customFields,
   draftAssetIds,
+  visibility,
+  canReadInternal,
 }: {
   projectId: string;
   currentUserId: string;
@@ -77,6 +81,8 @@ async function createTask({
   recurrence?: TaskRecurrence;
   customFields?: CustomFieldInput[];
   draftAssetIds?: string[];
+  visibility?: Visibility;
+  canReadInternal: boolean;
 }) {
   const resolvedStatus = status || "to-do";
   const resolvedPriority = priority || "no-priority";
@@ -85,6 +91,19 @@ async function createTask({
   const normalizedUserId = userId?.trim() || undefined;
 
   await assertValidTaskStatus(resolvedStatus, projectId);
+
+  // A caller lacking read_internal can never create an internal task, even
+  // if it asks for one explicitly: the body value is silently coerced to
+  // shared rather than rejected, matching the create-ignores-the-attempt
+  // behavior other optional fields get in this controller.
+  const [projectRow] = await db
+    .select({ defaultTaskVisibility: projectTable.defaultTaskVisibility })
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
+  const resolvedVisibility: Visibility = canReadInternal
+    ? (visibility ?? projectRow?.defaultTaskVisibility ?? "shared")
+    : "shared";
 
   const allFields = await db
     .select()
@@ -184,6 +203,7 @@ async function createTask({
         recurrence: recurrence ?? null,
         number: taskNumber,
         position: nextPosition,
+        visibility: resolvedVisibility,
       })
       .returning();
 

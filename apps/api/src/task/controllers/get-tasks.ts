@@ -197,6 +197,7 @@ async function getTasksPage(
     assigneeId: userTable.id,
     assigneeImage: userTable.image,
     projectId: taskTable.projectId,
+    visibility: taskTable.visibility,
   };
 
   const query = db

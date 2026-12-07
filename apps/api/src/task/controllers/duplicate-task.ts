@@ -391,6 +391,7 @@ async function duplicateTask({
           priority: sourceTask.priority,
           number: taskNumber,
           position: nextPosition,
+          visibility: sourceTask.visibility,
         })
         .returning();
 
