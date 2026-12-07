@@ -813,7 +813,13 @@
 			"moveDialogTitle": "¿Mover a otro espacio de trabajo?",
 			"moveTargetLabel": "Espacio de trabajo",
 			"moving": "Moviendo...",
-			"tasksTitle": "Tareas"
+			"tasksTitle": "Tareas",
+			"columnTotals": {
+				"groupByLabel": "Group by",
+				"noneOption": "None",
+				"title": "Column totals",
+				"totalsFieldLabel": "Totals field"
+			}
 		},
 		"projectIntegrations": {
 			"pageTitle": "Integraciones",

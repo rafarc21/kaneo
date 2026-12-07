@@ -808,7 +808,13 @@
 			"moveDialogTitle": "Naar een andere werkruimte verplaatsen?",
 			"moveTargetLabel": "Werkruimte",
 			"moving": "Verplaatsen...",
-			"tasksTitle": "Taken"
+			"tasksTitle": "Taken",
+			"columnTotals": {
+				"groupByLabel": "Group by",
+				"noneOption": "None",
+				"title": "Column totals",
+				"totalsFieldLabel": "Totals field"
+			}
 		},
 		"projectIntegrations": {
 			"pageTitle": "Integraties",

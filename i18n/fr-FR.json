@@ -938,7 +938,13 @@
 			"moveDialogTitle": "Déplacer vers un autre espace de travail ?",
 			"moveTargetLabel": "Espace de travail",
 			"moving": "Déplacement...",
-			"tasksTitle": "Tâches"
+			"tasksTitle": "Tâches",
+			"columnTotals": {
+				"groupByLabel": "Group by",
+				"noneOption": "None",
+				"title": "Column totals",
+				"totalsFieldLabel": "Totals field"
+			}
 		},
 		"projectIntegrations": {
 			"pageTitle": "Intégrations",

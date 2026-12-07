@@ -922,7 +922,13 @@
 			"moveDialogTitle": "다른 워크스페이스로 이동할까요?",
 			"moveTargetLabel": "워크스페이스",
 			"moving": "이동 중...",
-			"tasksTitle": "작업"
+			"tasksTitle": "작업",
+			"columnTotals": {
+				"groupByLabel": "Group by",
+				"noneOption": "None",
+				"title": "Column totals",
+				"totalsFieldLabel": "Totals field"
+			}
 		},
 		"projectIntegrations": {
 			"pageTitle": "연동",

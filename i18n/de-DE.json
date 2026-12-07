@@ -1093,7 +1093,13 @@
 			"moveDialogTitle": "In anderen Workspace verschieben?",
 			"moveTargetLabel": "Workspace",
 			"moving": "Wird verschoben...",
-			"tasksTitle": "Aufgaben"
+			"tasksTitle": "Aufgaben",
+			"columnTotals": {
+				"groupByLabel": "Group by",
+				"noneOption": "None",
+				"title": "Column totals",
+				"totalsFieldLabel": "Totals field"
+			}
 		},
 		"projectIntegrations": {
 			"pageTitle": "Integrationen",

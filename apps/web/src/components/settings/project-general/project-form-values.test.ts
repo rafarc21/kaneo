@@ -13,6 +13,8 @@ describe("normalizeProjectValues", () => {
         slug: " WEB ",
         description: undefined,
         icon: "",
+        totalsFieldId: null,
+        groupByFieldId: null,
       }),
     ).toEqual({
       name: "Website",
@@ -20,6 +22,8 @@ describe("normalizeProjectValues", () => {
       description: "",
       icon: "Layout",
       includeSubtasks: true,
+      totalsFieldId: null,
+      groupByFieldId: null,
     });
   });
 });
@@ -30,6 +34,8 @@ describe("getProjectFieldChanges", () => {
     slug: "WEB",
     description: "",
     icon: "Layout",
+    totalsFieldId: null,
+    groupByFieldId: null,
   };
 
   it("reports no changes for identical values", () => {
@@ -44,6 +50,8 @@ describe("getProjectFieldChanges", () => {
       description: false,
       icon: false,
       includeSubtasks: false,
+      totalsFieldId: false,
+      groupByFieldId: false,
     });
   });
 
