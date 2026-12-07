@@ -1,6 +1,7 @@
 import { HTTPException } from "hono/http-exception";
 import { nullableResponseTimestamp, responseTimestamp, z } from "../openapi";
 import { boardColumnSchema, boardTaskSchema } from "../task/response";
+import { visibilitySchema } from "../visibility/visibility";
 
 export const projectSchema = z
   .object({
@@ -27,6 +28,10 @@ export const projectSchema = z
     lastTaskNumber: z.number().openapi({
       description:
         "Highest task number issued in this project; the next task gets this plus one.",
+    }),
+    defaultTaskVisibility: visibilitySchema.openapi({
+      description:
+        "Suggested visibility for new tasks created in this project. Changing it requires task:read_internal.",
     }),
   })
   .openapi("Project");

@@ -531,7 +531,8 @@ export const projectTable = pgTable(
     // itself, so a straightforward default with no existing-row concern.
     defaultTaskVisibility: text("default_task_visibility")
       .notNull()
-      .default("internal"),
+      .default("internal")
+      .$type<Visibility>(),
   },
   (table) => [
     index("project_background_object_key_idx")

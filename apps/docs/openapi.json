@@ -912,6 +912,14 @@
           "lastTaskNumber": {
             "type": "number",
             "description": "Highest task number issued in this project; the next task gets this plus one."
+          },
+          "defaultTaskVisibility": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "internal"
+            ],
+            "description": "Suggested visibility for new tasks created in this project. Changing it requires task:read_internal."
           }
         },
         "required": [
@@ -926,7 +934,8 @@
           "isPublic",
           "archivedAt",
           "position",
-          "lastTaskNumber"
+          "lastTaskNumber",
+          "defaultTaskVisibility"
         ]
       },
       "ProjectListItem": {
@@ -4637,6 +4646,15 @@
           "assignTasks": {
             "type": "boolean"
           },
+          "readInternalTasks": {
+            "type": "boolean"
+          },
+          "createComments": {
+            "type": "boolean"
+          },
+          "readInternalComments": {
+            "type": "boolean"
+          },
           "createLabels": {
             "type": "boolean"
           },
@@ -4678,6 +4696,9 @@
           "createTasks",
           "deleteTasks",
           "assignTasks",
+          "readInternalTasks",
+          "createComments",
+          "readInternalComments",
           "createLabels",
           "updateLabels",
           "deleteLabels",
@@ -11110,6 +11131,14 @@
                   },
                   "slug": {
                     "type": "string"
+                  },
+                  "defaultTaskVisibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Suggested visibility for new tasks created in this project. Defaults to 'internal'. Changing it from its current stored value requires task:read_internal."
                   }
                 },
                 "required": [
@@ -11294,6 +11323,14 @@
                   },
                   "includeSubtasks": {
                     "type": "boolean"
+                  },
+                  "defaultTaskVisibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Suggested visibility for new tasks created in this project. Changing it from its current stored value requires task:read_internal."
                   }
                 },
                 "required": [
@@ -16685,7 +16722,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing read permission",
+            "description": "No access to the project, or missing task:read or task:read_internal permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -16750,7 +16787,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing read permission",
+            "description": "No access to the project, or missing task:read or task:read_internal permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -16851,7 +16888,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing task:update permission",
+            "description": "No access to the project, or missing task:update or task:read_internal permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -16949,7 +16986,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing task:update permission",
+            "description": "No access to the project, or missing task:update or task:read_internal permission",
             "content": {
               "application/json": {
                 "schema": {
