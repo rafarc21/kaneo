@@ -1,5 +1,11 @@
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
-import { cleanup, fireEvent, render, screen } from "@testing-library/react";
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from "@testing-library/react";
 import type { ReactNode } from "react";
 import {
   afterEach,
@@ -81,7 +87,6 @@ function groupByCombobox() {
 
 describe("ProjectTotalsSection", () => {
   beforeEach(() => {
-    vi.useFakeTimers();
     server = { ...initial };
     mocks.fields = [];
     mocks.update.mockReset();
@@ -97,7 +102,6 @@ describe("ProjectTotalsSection", () => {
 
   afterEach(() => {
     cleanup();
-    vi.useRealTimers();
   });
 
   it("shows None for both selects when no fields are configured", () => {
@@ -132,9 +136,9 @@ describe("ProjectTotalsSection", () => {
     fireEvent.pointerDown(option);
     fireEvent.click(option);
 
-    await vi.advanceTimersByTimeAsync(800);
-
-    expect(mocks.update).toHaveBeenCalledTimes(1);
+    await waitFor(() => expect(mocks.update).toHaveBeenCalledTimes(1), {
+      timeout: 2000,
+    });
     expect(mocks.update.mock.calls[0][0]).toHaveProperty("totalsFieldId", "f1");
   });
 });
