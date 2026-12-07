@@ -328,6 +328,118 @@ describe("registerTools", () => {
     expect(result?.isError).toBe(false);
   });
 
+  it("create_task forwards visibility", async () => {
+    const { server, tools } = createServerMock();
+    const client = { json: vi.fn().mockResolvedValue({ id: "task-1" }) };
+
+    registerTools(server as never, { client: client as never });
+
+    const result = await tools.get("create_task")?.handler({
+      projectId: "project-1",
+      title: "Secret task",
+      description: "",
+      priority: "medium",
+      status: "open",
+      visibility: "internal",
+    });
+
+    expect(client.json).toHaveBeenCalledWith("/api/task/project-1", {
+      method: "POST",
+      body: JSON.stringify({
+        title: "Secret task",
+        description: "",
+        priority: "medium",
+        status: "open",
+        visibility: "internal",
+      }),
+    });
+    expect(result?.isError).toBe(false);
+  });
+
+  it("create_task omits visibility when not provided", async () => {
+    const { server, tools } = createServerMock();
+    const client = { json: vi.fn().mockResolvedValue({ id: "task-1" }) };
+
+    registerTools(server as never, { client: client as never });
+
+    await tools.get("create_task")?.handler({
+      projectId: "project-1",
+      title: "Plain task",
+      description: "",
+      priority: "medium",
+      status: "open",
+    });
+
+    expect(client.json).toHaveBeenCalledWith("/api/task/project-1", {
+      method: "POST",
+      body: JSON.stringify({
+        title: "Plain task",
+        description: "",
+        priority: "medium",
+        status: "open",
+      }),
+    });
+  });
+
+  it("create_task_comment forwards visibility", async () => {
+    const { server, tools } = createServerMock();
+    const client = { json: vi.fn().mockResolvedValue({ id: "comment-1" }) };
+
+    registerTools(server as never, { client: client as never });
+
+    const result = await tools.get("create_task_comment")?.handler({
+      taskId: "task-1",
+      content: "Internal note",
+      visibility: "internal",
+    });
+
+    expect(client.json).toHaveBeenCalledWith("/api/comment/task-1", {
+      method: "POST",
+      body: JSON.stringify({
+        content: "Internal note",
+        visibility: "internal",
+      }),
+    });
+    expect(result?.isError).toBe(false);
+  });
+
+  it("create_task_comment omits visibility when not provided", async () => {
+    const { server, tools } = createServerMock();
+    const client = { json: vi.fn().mockResolvedValue({ id: "comment-1" }) };
+
+    registerTools(server as never, { client: client as never });
+
+    await tools.get("create_task_comment")?.handler({
+      taskId: "task-1",
+      content: "Plain note",
+    });
+
+    expect(client.json).toHaveBeenCalledWith("/api/comment/task-1", {
+      method: "POST",
+      body: JSON.stringify({ content: "Plain note" }),
+    });
+  });
+
+  it("set_task_visibility calls the visibility route", async () => {
+    const { server, tools } = createServerMock();
+    const client = {
+      json: vi.fn().mockResolvedValue({ id: "task-1", visibility: "shared" }),
+    };
+
+    registerTools(server as never, { client: client as never });
+
+    const result = await tools.get("set_task_visibility")?.handler({
+      taskId: "task-1",
+      visibility: "shared",
+    });
+
+    expect(client.json).toHaveBeenCalledWith("/api/task/visibility/task-1", {
+      method: "PUT",
+      body: JSON.stringify({ visibility: "shared" }),
+    });
+    expect(result?.isError).toBe(false);
+  });
+
   it("returns an MCP error result when the client request fails", async () => {
     const { server, tools } = createServerMock();
     const client = {
