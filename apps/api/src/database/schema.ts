@@ -20,6 +20,7 @@ import type { GitHubImportState } from "../github-integration/import-state";
 import type { ImportRunProject } from "../import/import-run-project";
 import type { TaskRecurrence } from "../task/recurrence/schema";
 import type { TangledOutcome } from "../plugins/tangled/outcome-types";
+import type { Visibility } from "../visibility/visibility";
 
 // Timestamp columns without a time zone hold UTC (Drizzle reads and writes
 // them as UTC). A bare now() default would be cast through the session time
@@ -720,7 +721,10 @@ export const taskTable = pgTable(
     startDate: timestamp("start_date", { mode: "date" }),
     dueDate: timestamp("due_date", { mode: "date" }),
     recurrence: jsonb("recurrence").$type<TaskRecurrence>(),
-    visibility: text("visibility").notNull().default("internal"),
+    visibility: text("visibility")
+      .notNull()
+      .default("internal")
+      .$type<Visibility>(),
     createdAt: timestamp("created_at", { mode: "date" })
       .default(utcNow)
       .notNull(),
@@ -887,7 +891,7 @@ export const activityTable = pgTable(
     externalUrl: text("external_url"),
     // Only comment activities need visibility; other activity types carry
     // their visibility from the task they describe, so this stays nullable.
-    visibility: text("visibility"),
+    visibility: text("visibility").$type<Visibility>(),
   },
   (table) => [
     index("activity_task_id_idx").on(table.taskId),

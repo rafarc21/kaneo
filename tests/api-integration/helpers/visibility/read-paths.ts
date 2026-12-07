@@ -18,4 +18,16 @@ export type ReadPath = {
 // Starts empty on purpose: this task only builds the scaffold. Tasks 4-14
 // push entries onto this array as each read surface gets visibility
 // enforcement.
-export const VISIBILITY_READ_PATHS: ReadPath[] = [];
+export const VISIBILITY_READ_PATHS: ReadPath[] = [
+  {
+    name: "task detail by id",
+    path: (c) => `/task/${c.internalTask.id}`,
+    clientStatus: 404,
+    staffControl: true,
+  },
+  {
+    name: "time entries",
+    path: (c) => `/time-entry/task/${c.sharedTask.id}`,
+    clientStatus: 403,
+  },
+];
