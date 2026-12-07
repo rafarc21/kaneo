@@ -1,6 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { relations, sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   customType,
   foreignKey,
@@ -525,6 +526,14 @@ export const projectTable = pgTable(
     backgroundObjectKey: text("background_object_key"),
     backgroundMimeType: text("background_mime_type"),
     backgroundVersion: text("background_version"),
+    totalsFieldId: text("totals_field_id").references(
+      (): AnyPgColumn => customFieldDefinitionTable.id,
+      { onDelete: "set null" },
+    ),
+    groupByFieldId: text("group_by_field_id").references(
+      (): AnyPgColumn => customFieldDefinitionTable.id,
+      { onDelete: "set null" },
+    ),
   },
   (table) => [
     index("project_background_object_key_idx")
