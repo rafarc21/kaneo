@@ -1341,7 +1341,8 @@
 				"member": "Участники",
 				"invitation": "Приглашения",
 				"team": "Команды",
-				"ac": "Роли и права"
+				"ac": "Роли и права",
+				"comment": "Comments"
 			},
 			"permissions": {
 				"project": {
@@ -1386,6 +1387,10 @@
 					"assign": {
 						"label": "Назначение",
 						"description": "Может назначать задачи участникам"
+					},
+					"read_internal": {
+						"description": "View tasks marked internal, hidden from roles without this permission.",
+						"label": "View internal tasks"
 					}
 				},
 				"label": {
@@ -1488,6 +1493,16 @@
 					"delete": {
 						"label": "Удалять роли",
 						"description": "Удаление пользовательских ролей рабочей области."
+					}
+				},
+				"comment": {
+					"create": {
+						"description": "Add comments to tasks.",
+						"label": "Create comments"
+					},
+					"read_internal": {
+						"description": "View comments marked internal, hidden from roles without this permission.",
+						"label": "View internal comments"
 					}
 				}
 			},
@@ -4146,6 +4161,14 @@
 			"durationSeconds": "{{seconds, number}} с",
 			"durationMinutes": "{{minutes, number}} мин",
 			"durationHoursMinutes": "{{hours, number}} ч {{minutes, number}} мин"
+		},
+		"visibility": {
+			"internal": "Internal",
+			"internalBadge": "Internal task",
+			"label": "Visibility",
+			"shared": "Shared",
+			"toggleTooltip": "Change task visibility",
+			"updateError": "Failed to update task visibility"
 		}
 	},
 	"invitations": {

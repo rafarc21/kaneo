@@ -906,7 +906,8 @@
 				"member": "成員",
 				"invitation": "邀請",
 				"team": "團隊",
-				"ac": "角色與權限"
+				"ac": "角色與權限",
+				"comment": "Comments"
 			},
 			"permissions": {
 				"project": {
@@ -951,6 +952,10 @@
 					"assign": {
 						"label": "指派",
 						"description": "可以將任務指派給成員"
+					},
+					"read_internal": {
+						"description": "View tasks marked internal, hidden from roles without this permission.",
+						"label": "View internal tasks"
 					}
 				},
 				"label": {
@@ -1053,6 +1058,16 @@
 					"delete": {
 						"label": "刪除角色",
 						"description": "刪除自訂的工作區角色。"
+					}
+				},
+				"comment": {
+					"create": {
+						"description": "Add comments to tasks.",
+						"label": "Create comments"
+					},
+					"read_internal": {
+						"description": "View comments marked internal, hidden from roles without this permission.",
+						"label": "View internal comments"
 					}
 				}
 			},
@@ -3878,6 +3893,14 @@
 			"durationSeconds": "{{seconds, number}}秒",
 			"durationMinutes": "{{minutes, number}}分",
 			"durationHoursMinutes": "{{hours, number}}小時 {{minutes, number}}分"
+		},
+		"visibility": {
+			"internal": "Internal",
+			"internalBadge": "Internal task",
+			"label": "Visibility",
+			"shared": "Shared",
+			"toggleTooltip": "Change task visibility",
+			"updateError": "Failed to update task visibility"
 		}
 	},
 	"invitations": {

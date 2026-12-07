@@ -1323,7 +1323,8 @@
 				"member": "Membres",
 				"invitation": "Invitations",
 				"team": "Équipes",
-				"ac": "Rôles et permissions"
+				"ac": "Rôles et permissions",
+				"comment": "Comments"
 			},
 			"permissions": {
 				"project": {
@@ -1368,6 +1369,10 @@
 					"assign": {
 						"label": "Assigner",
 						"description": "Peut assigner des tâches aux membres"
+					},
+					"read_internal": {
+						"description": "View tasks marked internal, hidden from roles without this permission.",
+						"label": "View internal tasks"
 					}
 				},
 				"label": {
@@ -1470,6 +1475,16 @@
 					"delete": {
 						"label": "Supprimer des rôles",
 						"description": "Supprimer les rôles personnalisés de l'espace de travail."
+					}
+				},
+				"comment": {
+					"create": {
+						"description": "Add comments to tasks.",
+						"label": "Create comments"
+					},
+					"read_internal": {
+						"description": "View comments marked internal, hidden from roles without this permission.",
+						"label": "View internal comments"
 					}
 				}
 			},
@@ -4022,6 +4037,14 @@
 			"durationSeconds": "{{seconds, number}} s",
 			"durationMinutes": "{{minutes, number}} min",
 			"durationHoursMinutes": "{{hours, number}} h {{minutes, number}} min"
+		},
+		"visibility": {
+			"internal": "Internal",
+			"internalBadge": "Internal task",
+			"label": "Visibility",
+			"shared": "Shared",
+			"toggleTooltip": "Change task visibility",
+			"updateError": "Failed to update task visibility"
 		}
 	},
 	"invitations": {

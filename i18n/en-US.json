@@ -1340,6 +1340,7 @@
 			"resources": {
 				"project": "Projects",
 				"task": "Tasks",
+				"comment": "Comments",
 				"label": "Labels",
 				"workspace": "Workspace",
 				"organization": "Workspace administration",
@@ -1391,6 +1392,20 @@
 					"assign": {
 						"label": "Assign",
 						"description": "Can assign tasks to members"
+					},
+					"read_internal": {
+						"label": "View internal tasks",
+						"description": "View tasks marked internal, hidden from roles without this permission."
+					}
+				},
+				"comment": {
+					"create": {
+						"label": "Create comments",
+						"description": "Add comments to tasks."
+					},
+					"read_internal": {
+						"label": "View internal comments",
+						"description": "View comments marked internal, hidden from roles without this permission."
 					}
 				},
 				"label": {
