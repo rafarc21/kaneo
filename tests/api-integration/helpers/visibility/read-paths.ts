@@ -1,3 +1,6 @@
+import { randomBytes } from "node:crypto";
+import { inArray } from "drizzle-orm";
+import db, { schema } from "../../../../apps/api/src/database";
 import type { VisibilityWorkspace } from "./create-visibility-workspace";
 
 // One row per read surface the leak matrix exercises. `setup` lets a path
@@ -14,6 +17,27 @@ export type ReadPath = {
   staffControl?: boolean;
   setup?: (ctx: VisibilityWorkspace) => Promise<void>;
 };
+
+// The ICS feed needs a date to render a task at all. Gives the shared and
+// internal fixture tasks a due date, then inserts a calendar_feed row for
+// the project and stores its token on `ctx.feedToken` for the path builder.
+export async function insertFeed(ctx: VisibilityWorkspace): Promise<void> {
+  await db
+    .update(schema.taskTable)
+    .set({ dueDate: new Date() })
+    .where(
+      inArray(schema.taskTable.id, [ctx.sharedTask.id, ctx.internalTask.id]),
+    );
+  const [feed] = await db
+    .insert(schema.calendarFeedTable)
+    .values({
+      projectId: ctx.project.id,
+      labelIds: [],
+      token: randomBytes(32).toString("hex"),
+    })
+    .returning();
+  ctx.feedToken = feed?.token;
+}
 
 // Starts empty on purpose: this task only builds the scaffold. Tasks 4-14
 // push entries onto this array as each read surface gets visibility
@@ -61,5 +85,24 @@ export const VISIBILITY_READ_PATHS: ReadPath[] = [
   {
     name: "custom field values",
     path: (c) => `/custom-field/project/${c.project.id}/values`,
+  },
+  {
+    name: "search",
+    path: (c) => `/search?q=INTERNAL&workspaceId=${c.workspace.id}`,
+    staffControl: true,
+  },
+  {
+    // No auth middleware runs on this route at all (`security: []`), so the
+    // client session carried by `asClient` is as good as anonymous here --
+    // the response never varies by caller identity.
+    name: "public project links",
+    path: (c) => `/public-project/${c.project.id}`,
+  },
+  {
+    // Same anonymous-by-construction route as above; the feed token is the
+    // only credential this endpoint recognizes.
+    name: "ICS feed",
+    path: (c) => `/calendar-feed/${c.feedToken}/calendar.ics`,
+    setup: insertFeed,
   },
 ];

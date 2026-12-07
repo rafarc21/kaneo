@@ -10,6 +10,13 @@ import {
 } from "../../database/schema";
 import { canAccessProject } from "../../project-access/can-access-project";
 import { projectAccessCondition } from "../../project-access/project-access-condition";
+import { workspacePermissionGrants } from "../../utils/workspace-permission-grants";
+import {
+  COMMENT_READ_INTERNAL,
+  TASK_READ_INTERNAL,
+} from "../../visibility/read-internal-permissions";
+import { visibleActivityInWorkspacesCondition } from "../../visibility/visible-activity-condition";
+import { visibleTaskInWorkspacesCondition } from "../../visibility/visible-task-condition";
 import { escapeLikePattern } from "../like-pattern";
 import { TASK_SHORT_ID_PATTERN } from "../task-short-id";
 
@@ -146,6 +153,24 @@ async function globalSearch(params: SearchParams): Promise<{
     return { results: [], totalCount: 0, searchQuery: query };
   }
 
+  // Search can span every workspace the caller belongs to (when `workspaceId`
+  // is omitted), and a grant in one workspace never implies the same grant in
+  // another, so resolve read_internal per workspace rather than as one flag.
+  const searchWorkspaceIds = workspaceId
+    ? [workspaceId]
+    : accessibleWorkspaceIds;
+  const grants = await workspacePermissionGrants(resolvedUserId, {
+    workspaceIds: searchWorkspaceIds,
+  });
+  const readInternalTaskWorkspaceIds = grants.isInstanceAdmin
+    ? searchWorkspaceIds
+    : searchWorkspaceIds.filter((id) => grants.allows(id, TASK_READ_INTERNAL));
+  const readInternalCommentWorkspaceIds = grants.isInstanceAdmin
+    ? searchWorkspaceIds
+    : searchWorkspaceIds.filter((id) =>
+        grants.allows(id, COMMENT_READ_INTERNAL),
+      );
+
   const results: SearchResult[] = [];
   const searchPattern = `%${query.toLowerCase()}%`;
 
@@ -210,6 +235,10 @@ async function globalSearch(params: SearchParams): Promise<{
             // keeps the case-insensitive comparison and drops the wildcards.
             ilike(projectTable.slug, escapeLikePattern(slug)),
             eq(taskTable.number, taskNumber),
+            visibleTaskInWorkspacesCondition(
+              readInternalTaskWorkspaceIds,
+              projectTable.workspaceId,
+            ),
           ),
         )
         .limit(1);
@@ -275,6 +304,10 @@ async function globalSearch(params: SearchParams): Promise<{
           or(
             ilike(taskTable.title, searchPattern),
             ilike(taskTable.description, searchPattern),
+          ),
+          visibleTaskInWorkspacesCondition(
+            readInternalTaskWorkspaceIds,
+            projectTable.workspaceId,
           ),
         ),
       )
@@ -448,6 +481,10 @@ async function globalSearch(params: SearchParams): Promise<{
             ilike(taskTable.title, searchPattern),
           ),
           type === "comments" ? eq(activityTable.type, "comment") : undefined,
+          visibleActivityInWorkspacesCondition(
+            readInternalCommentWorkspaceIds,
+            projectTable.workspaceId,
+          ),
         ),
       )
       .orderBy(desc(activityRelevanceScore), desc(activityTable.createdAt))

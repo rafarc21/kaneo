@@ -30,6 +30,9 @@ export type VisibilityWorkspace = {
   markers: string[];
   asClient: Requester;
   asStaff: Requester;
+  // Set by a read path's `setup` (see `insertFeed` in `read-paths.ts`) for
+  // the ICS calendar feed entry; absent otherwise.
+  feedToken?: string;
 };
 
 function createRequester(user: typeof schema.userTable.$inferSelect) {
