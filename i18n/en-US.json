@@ -3763,6 +3763,14 @@
 			"yearly_other": "Every {{count}} years",
 			"onDays": "{{rule}} on {{days}}"
 		},
+		"visibility": {
+			"label": "Visibility",
+			"shared": "Shared",
+			"internal": "Internal",
+			"internalBadge": "Internal task",
+			"toggleTooltip": "Change task visibility",
+			"updateError": "Failed to update task visibility"
+		},
 		"labels": {
 			"empty": "No labels available"
 		},
