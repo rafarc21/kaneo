@@ -114,8 +114,14 @@ async function getTasksPage(
   const [project] = await db
     .select({
       ...getTableColumns(projectTable),
+      // Hash the project's publicly visible fields explicitly rather than
+      // using its row version (`xmin`): claiming a task number for ANY new
+      // task -- including an internal one the public board never shows --
+      // updates `lastTaskNumber` on this same row, which would otherwise
+      // bump `xmin` and leak "an internal task was just created" through
+      // the board's revision even though nothing visible changed.
       revision: options.publicOnly
-        ? sql<string>`${projectTable}.xmin::text`
+        ? sql<string>`hashtextextended(jsonb_build_array(${projectTable.name}, ${projectTable.slug}, ${projectTable.icon}, ${projectTable.isPublic}, ${projectTable.includeSubtasks}, ${projectTable.defaultTaskVisibility}, ${projectTable.backgroundVersion}, ${projectTable.description})::text, 0)::text`
         : sql<string>`'0'`,
       description: boardProjectDescription,
       descriptionDeferred: projectDescriptionDeferred,

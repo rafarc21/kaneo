@@ -460,7 +460,11 @@ const project = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(getProjectRoute, async (c) => {
     const { id } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");
-    const projectData = await getProjectCtrl(id, workspaceId);
+    const projectData = await getProjectCtrl(
+      id,
+      workspaceId,
+      await resolveVisibilityAccess(c),
+    );
     return c.json(toPublicProject(projectData), 200);
   })
   .openapi(getProjectBackgroundRoute, async (c) => {

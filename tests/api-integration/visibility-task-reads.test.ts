@@ -83,6 +83,49 @@ describe("visibility: secondary task reads", () => {
     expect(staffProject.statistics.totalTasks).toBe(3);
   });
 
+  it("project list hides the true task-number count from callers without read_internal", async () => {
+    const ctx = await createVisibilityWorkspace();
+    // The fixture's project has 3 tasks total (1 shared, 2 internal) and
+    // its `lastTaskNumber` is set to 3 to match.
+
+    const clientRes = await ctx.asClient(
+      `/project?workspaceId=${ctx.workspace.id}`,
+    );
+    expect(clientRes.status).toBe(200);
+    const clientBody = await clientRes.json();
+    const clientProject = clientBody.find(
+      (project: { id: string }) => project.id === ctx.project.id,
+    );
+    // The client can only see the one shared task, numbered 1 -- not the
+    // true counter of 3, which would otherwise reveal that two higher-
+    // numbered (internal) tasks exist.
+    expect(clientProject.lastTaskNumber).toBe(1);
+
+    const staffRes = await ctx.asStaff(
+      `/project?workspaceId=${ctx.workspace.id}`,
+    );
+    expect(staffRes.status).toBe(200);
+    const staffBody = await staffRes.json();
+    const staffProject = staffBody.find(
+      (project: { id: string }) => project.id === ctx.project.id,
+    );
+    expect(staffProject.lastTaskNumber).toBe(3);
+  });
+
+  it("single project read hides the true task-number count from callers without read_internal", async () => {
+    const ctx = await createVisibilityWorkspace();
+
+    const clientRes = await ctx.asClient(`/project/${ctx.project.id}`);
+    expect(clientRes.status).toBe(200);
+    const clientBody = await clientRes.json();
+    expect(clientBody.lastTaskNumber).toBe(1);
+
+    const staffRes = await ctx.asStaff(`/project/${ctx.project.id}`);
+    expect(staffRes.status).toBe(200);
+    const staffBody = await staffRes.json();
+    expect(staffBody.lastTaskNumber).toBe(3);
+  });
+
   it("custom field filter values skip values set on internal tasks", async () => {
     const ctx = await createVisibilityWorkspace();
     const internalValueMarker = `INTERNAL-FIELD-VALUE-${randomUUID()}`;
