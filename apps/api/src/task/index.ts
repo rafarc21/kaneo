@@ -335,7 +335,7 @@ const createTaskRoute = createRoute({
     200: jsonResponse("The created task", taskSchema),
     400: errorResponse("Invalid body, or a repeating task in a final column"),
     403: errorResponse(
-      "No access to the project, or missing task:create permission",
+      "No access to the project, missing task:create, or missing task:update when linking a parent task",
     ),
     404: errorResponse(
       "Project not found, or parentTaskId does not exist in this workspace",

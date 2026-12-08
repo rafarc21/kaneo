@@ -13580,7 +13580,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing task:create permission",
+            "description": "No access to the project, missing task:create, or missing task:update when linking a parent task",
             "content": {
               "application/json": {
                 "schema": {
