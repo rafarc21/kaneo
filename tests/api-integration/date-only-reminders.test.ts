@@ -57,6 +57,13 @@ async function seedReminder({
       status: column.slug,
       number: 1,
       dueDate: new Date(dueDate),
+      // The task table's own column default is "internal", which now gates
+      // the generic-webhook reminder send (see
+      // scheduler/project-webhook-reminders.ts's `outboundAllowed` check).
+      // This suite covers reminder timing, not visibility, so opt into
+      // "shared" the same way tests/api-integration/due-date-reminders.test.ts
+      // does for its own non-visibility cases.
+      visibility: "shared",
     })
     .returning();
 
