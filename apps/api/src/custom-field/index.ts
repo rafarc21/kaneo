@@ -283,7 +283,10 @@ const customField = apiRouter()
   )
   .openapi(getCustomFieldFilterValuesRoute, async (c) =>
     c.json(
-      await getCustomFieldFilterValues(c.req.valid("param").projectId),
+      await getCustomFieldFilterValues(
+        c.req.valid("param").projectId,
+        await resolveVisibilityAccess(c),
+      ),
       200,
     ),
   )

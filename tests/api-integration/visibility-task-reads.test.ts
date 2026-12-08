@@ -83,6 +83,51 @@ describe("visibility: secondary task reads", () => {
     expect(staffProject.statistics.totalTasks).toBe(3);
   });
 
+  it("custom field filter values skip values set on internal tasks", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const internalValueMarker = `INTERNAL-FIELD-VALUE-${randomUUID()}`;
+
+    const [field] = await db
+      .insert(schema.customFieldDefinitionTable)
+      .values({
+        projectId: ctx.project.id,
+        name: "Severity",
+        type: "text",
+        required: false,
+      })
+      .returning();
+    if (!field) throw new Error("Failed to seed custom field definition");
+
+    await db.insert(schema.customFieldValueTable).values([
+      { taskId: ctx.sharedTask.id, fieldId: field.id, value: "shared-value" },
+      {
+        taskId: ctx.internalTask.id,
+        fieldId: field.id,
+        value: internalValueMarker,
+      },
+    ]);
+
+    const clientRes = await ctx.asClient(
+      `/custom-field/project/${ctx.project.id}/filter-values`,
+    );
+    expect(clientRes.status).toBe(200);
+    const clientBody: { fieldId: string; values: string[] }[] =
+      await clientRes.json();
+    const clientField = clientBody.find((f) => f.fieldId === field.id);
+    expect(clientField?.values).toEqual(["shared-value"]);
+
+    const staffRes = await ctx.asStaff(
+      `/custom-field/project/${ctx.project.id}/filter-values`,
+    );
+    expect(staffRes.status).toBe(200);
+    const staffBody: { fieldId: string; values: string[] }[] =
+      await staffRes.json();
+    const staffField = staffBody.find((f) => f.fieldId === field.id);
+    expect([...(staffField?.values ?? [])].sort()).toEqual(
+      ["shared-value", internalValueMarker].sort(),
+    );
+  });
+
   it("workspace labels hide labels attached to internal tasks", async () => {
     const ctx = await createVisibilityWorkspace();
     const labelMarker = `INTERNAL-LABEL-${randomUUID()}`;
