@@ -14,7 +14,10 @@ import {
 import { requireAnyWorkspacePermission } from "../utils/require-any-workspace-permission";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
 import { COMMENT_WRITE_PERMISSIONS } from "../visibility/comment-write-permissions";
-import { COMMENT_READ_INTERNAL } from "../visibility/read-internal-permissions";
+import {
+  COMMENT_READ_INTERNAL,
+  TASK_READ_INTERNAL,
+} from "../visibility/read-internal-permissions";
 import { resolveVisibilityAccess } from "../visibility/resolve-visibility-access";
 import createComment from "./controllers/create-comment";
 import deleteComment from "./controllers/delete-comment";
@@ -176,8 +179,9 @@ const comment = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(updateTaskCommentRoute, async (c) => {
     const { id } = c.req.valid("param");
     const body = c.req.valid("json");
+    const changingVisibility = "visibility" in body;
     if (
-      "visibility" in body &&
+      changingVisibility &&
       !(await hasWorkspacePermission(c, COMMENT_READ_INTERNAL))
     ) {
       throw new HTTPException(403, {
@@ -185,8 +189,20 @@ const comment = apiRouter<BaseVariables & { workspaceId: string }>()
           "Changing comment visibility requires comment:read_internal permission",
       });
     }
+    // A webhook/import comment is stored with no Kaneo user as author, so
+    // the author-only rule below can never match it. Staff who can read
+    // internal tasks and either edit the task or read internal comments may
+    // still flip its visibility -- scoped to the authorless case only, by
+    // `updateComment`'s matching the row's `userId` against null.
+    const allowAuthorlessVisibilityFlip =
+      changingVisibility &&
+      (await hasWorkspacePermission(c, TASK_READ_INTERNAL)) &&
+      ((await hasWorkspacePermission(c, { task: ["update"] })) ||
+        (await hasWorkspacePermission(c, COMMENT_READ_INTERNAL)));
     return c.json(
-      await updateComment(c.get("userId"), id, body.content, body.visibility),
+      await updateComment(c.get("userId"), id, body.content, body.visibility, {
+        allowAuthorlessVisibilityFlip,
+      }),
       200,
     );
   })
