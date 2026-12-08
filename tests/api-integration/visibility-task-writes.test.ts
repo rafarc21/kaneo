@@ -522,3 +522,124 @@ describe("task creation re-reads parent visibility under a row lock", () => {
     expect(await readTaskVisibility(parent.id)).toBe("internal");
   });
 });
+
+// Round-5 security review (issue #14): `updateTaskVisibility`'s cascade
+// computes the descendant set (`listSubtaskDescendantIds`) with a plain,
+// unlocked read, then only locks each descendant row as a side effect of
+// the final `UPDATE ... WHERE id IN (that stale list)`. A concurrent
+// `POST /task-relation` linking a brand-new subtask under one of those
+// descendants -- while it still reads as the pre-flip visibility, because
+// this transaction hasn't committed yet -- can commit a relation the
+// descendant list never saw, leaving that new task permanently shared
+// under a chain that is now entirely internal above it.
+//
+// Verified here with a real Postgres transaction, not a timing heuristic:
+// a concurrent holder locks the shared descendant task row first (mirroring
+// create-task-relation's own `lockTaskRow` call), captures its pre-flip
+// visibility, and only inserts the new subtask relation once released. The
+// visibility-flip request is started while that lock is held and must
+// genuinely block on it -- proving the two transactions serialize around
+// that row -- before the holder's insert and commit run.
+describe("visibility cascade locks descendants against a concurrent subtask link", () => {
+  it("brings a subtask linked mid-cascade under the flipped chain to internal too", async () => {
+    const member = await createWorkspaceMember();
+    const { project, columns } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    const parent = await insertTask(project.id, {
+      status: columns.todo.slug,
+      columnId: columns.todo.id,
+      number: 1,
+      visibility: "shared",
+    });
+    const child = await insertTask(project.id, {
+      status: columns.todo.slug,
+      columnId: columns.todo.id,
+      number: 2,
+      visibility: "shared",
+    });
+    const lateSibling = await insertTask(project.id, {
+      status: columns.todo.slug,
+      columnId: columns.todo.id,
+      number: 3,
+      visibility: "shared",
+    });
+    await db.insert(schema.taskRelationTable).values({
+      sourceTaskId: parent.id,
+      targetTaskId: child.id,
+      relationType: "subtask",
+    });
+    mockAuthenticatedSession(member.user);
+
+    let markLocked!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      markLocked = resolve;
+    });
+    let releaseLock!: () => void;
+    const released = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    // Simulates a concurrent `POST /task-relation` linking `lateSibling` as
+    // a new subtask of `child`: it locks `child`'s row (as
+    // create-task-relation's own `lockTaskRow` call does), captures the
+    // visibility that read sees, and only inserts the relation (inheriting
+    // from that captured value, exactly like create-task-relation's own
+    // inheritance check) once released below.
+    const holder = db.transaction(async (tx) => {
+      const [lockedChild] = await tx
+        .select({ visibility: schema.taskTable.visibility })
+        .from(schema.taskTable)
+        .where(eq(schema.taskTable.id, child.id))
+        .for("update", { of: schema.taskTable });
+      const capturedVisibility = lockedChild?.visibility;
+      markLocked();
+      await released;
+      await tx.insert(schema.taskRelationTable).values({
+        sourceTaskId: child.id,
+        targetTaskId: lateSibling.id,
+        relationType: "subtask",
+      });
+      if (capturedVisibility === "internal") {
+        await tx
+          .update(schema.taskTable)
+          .set({ visibility: "internal" })
+          .where(eq(schema.taskTable.id, lateSibling.id));
+      }
+    });
+
+    await locked;
+
+    const flipping = request(`/task/visibility/${parent.id}`, "PUT", {
+      visibility: "internal",
+    });
+
+    // While the holder keeps `child` locked, the visibility-flip's cascade
+    // UPDATE needs that same row and must still be pending -- a real
+    // row-lock wait blocks indefinitely rather than timing out, so there is
+    // no window to mistune here.
+    const stillPending = Symbol("pending");
+    const raced = await Promise.race([
+      flipping.then(() => "settled" as const),
+      new Promise((resolve) => setTimeout(() => resolve(stillPending), 300)),
+    ]);
+    expect(raced).toBe(stillPending);
+
+    releaseLock();
+    await holder;
+
+    const response = await flipping;
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as { cascadedTaskIds: string[] };
+
+    // The discriminating assertion: a cascade that only re-uses the
+    // descendant list computed before the holder's insert committed would
+    // cascade `child` but never discover `lateSibling`.
+    expect(new Set(payload.cascadedTaskIds)).toEqual(
+      new Set([child.id, lateSibling.id]),
+    );
+    expect(await readTaskVisibility(parent.id)).toBe("internal");
+    expect(await readTaskVisibility(child.id)).toBe("internal");
+    expect(await readTaskVisibility(lateSibling.id)).toBe("internal");
+  });
+});

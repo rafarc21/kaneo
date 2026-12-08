@@ -52,7 +52,40 @@ async function updateTaskVisibility(
 
       let cascadedTaskIds: string[] = [];
       if (visibility === "internal") {
-        const descendantIds = await listSubtaskDescendantIds(tx, id);
+        // Round-5 security review (issue #14): a plain, unlocked read of
+        // the descendant set here is a TOCTOU gap -- a concurrent
+        // `POST /task-relation` can lock one of these descendants, read
+        // its still-pre-flip visibility (this transaction hasn't
+        // committed), and link a brand-new subtask under it that
+        // inherits "shared" because the descendant wasn't internal yet
+        // at that read. That new relation commits before this
+        // transaction's cascade UPDATE below ever touches the row, so
+        // the computed-once list above would never include the new task.
+        //
+        // Lock every descendant row found so far, then recompute the
+        // descendant list under those locks and repeat until the set
+        // stops growing. Locking a descendant forces any concurrent
+        // `create-task-relation` targeting it as a relation source to
+        // wait for this transaction (it takes the same row lock via
+        // `lockTaskRow` before reading visibility or inserting), so a
+        // link that raced in before we locked its target shows up on the
+        // next recompute, and a link attempted after is simply blocked
+        // until this transaction commits and sees the real value.
+        let descendantIds = await listSubtaskDescendantIds(tx, id);
+        const lockedIds = new Set<string>();
+        while (true) {
+          const toLock = descendantIds.filter((did) => !lockedIds.has(did));
+          if (toLock.length === 0) break;
+          await tx
+            .select({ id: taskTable.id })
+            .from(taskTable)
+            .where(inArray(taskTable.id, toLock))
+            .for("update", { of: taskTable });
+          for (const did of toLock) lockedIds.add(did);
+          descendantIds = await listSubtaskDescendantIds(tx, id);
+          if (descendantIds.every((did) => lockedIds.has(did))) break;
+        }
+
         if (descendantIds.length > 0) {
           const changed = await tx
             .update(taskTable)
