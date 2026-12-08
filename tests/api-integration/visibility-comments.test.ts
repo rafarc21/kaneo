@@ -117,6 +117,42 @@ describe("visibility: comments", () => {
     expect((await readComment(imported.id))?.visibility).toBe("shared");
   });
 
+  // Round-4 security review (issue #12), finding 1: the authorless-flip
+  // override widened the WHERE clause used for both the authorization check
+  // AND the UPDATE's SET, so a non-author who merely included `visibility`
+  // in the body could also overwrite the stored CONTENT of someone else's
+  // authorless comment. Content may only ever be changed by the real,
+  // matching author -- an authorless comment's content came from an
+  // external system verbatim and can never be edited by anyone else, flip
+  // or no flip.
+  it("staff flipping an authorless comment's visibility cannot also rewrite its content", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const [imported] = await db
+      .insert(schema.activityTable)
+      .values({
+        taskId: ctx.sharedTask.id,
+        type: "comment",
+        userId: null,
+        content: "Imported from GitHub",
+        visibility: "internal",
+      })
+      .returning();
+    if (!imported) throw new Error("Failed to seed imported comment fixture");
+
+    const res = await ctx.asStaff(`/comment/${imported.id}`, {
+      method: "PUT",
+      body: {
+        content: "Rewritten by a non-author",
+        visibility: "shared",
+      },
+    });
+
+    expect(res.status).toBe(200);
+    const stored = await readComment(imported.id);
+    expect(stored?.visibility).toBe("shared");
+    expect(stored?.content).toBe("Imported from GitHub");
+  });
+
   it("staff without task:read_internal cannot flip an authorless comment", async () => {
     const ctx = await createVisibilityWorkspace();
     const [imported] = await db

@@ -415,3 +415,103 @@ describe("visibility: task writes", () => {
     expect(await readTaskVisibility(internalTask.id)).toBe("internal");
   });
 });
+
+// Round-4 security review (issue #12), finding 2: `createTask`'s
+// `parentTaskId` branch read the parent's visibility via a plain,
+// unlocked `SELECT ... .limit(1)` inside its transaction. A concurrent
+// `PUT /task/visibility/:id` flipping the parent between that read and this
+// transaction's commit would leave the new subtask (and its published
+// `task.created` event) on the stale pre-flip visibility.
+//
+// Verified here with a real Postgres transaction (not a timing heuristic),
+// the same technique `task-relation-boundaries.test.ts` uses for the
+// equivalent create-task-relation fix: a concurrent holder locks the parent
+// task row, flips its visibility, and only commits once released. The
+// task-create transaction is started while that lock is held and genuinely
+// blocks until the holder releases -- proving the two transactions actually
+// serialize around that row.
+describe("task creation re-reads parent visibility under a row lock", () => {
+  it("blocks on a concurrently locked parent task and then sees its committed, not stale, visibility", async () => {
+    const member = await createWorkspaceMember();
+    const { project, columns } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    // The project default is "shared"; the lock-holder flips the parent to
+    // "internal". Only a correctly-locked re-read of the parent's visibility
+    // can make the new subtask come out internal instead of the default.
+    await db
+      .update(schema.projectTable)
+      .set({ defaultTaskVisibility: "shared" })
+      .where(eq(schema.projectTable.id, project.id));
+    const parent = await insertTask(project.id, {
+      status: columns.todo.slug,
+      columnId: columns.todo.id,
+      number: 1,
+      visibility: "shared",
+    });
+    mockAuthenticatedSession(member.user);
+
+    let markLocked!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      markLocked = resolve;
+    });
+    let releaseLock!: () => void;
+    const released = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    // Simulates a concurrent `PUT /task/visibility/:id` request: it locks
+    // the same parent task row the create transaction must read, flips its
+    // visibility, and only commits once released below.
+    const holder = db.transaction(async (tx) => {
+      await tx
+        .select({ id: schema.taskTable.id })
+        .from(schema.taskTable)
+        .where(eq(schema.taskTable.id, parent.id))
+        .for("update", { of: schema.taskTable });
+      markLocked();
+      await released;
+      await tx
+        .update(schema.taskTable)
+        .set({ visibility: "internal" })
+        .where(eq(schema.taskTable.id, parent.id));
+    });
+
+    await locked;
+
+    const creating = request(`/task/${project.id}`, "POST", {
+      title: "New subtask",
+      description: "",
+      priority: "no-priority",
+      status: "to-do",
+      parentTaskId: parent.id,
+    });
+
+    // While the holder keeps the lock, the create transaction must still be
+    // pending -- a real row-lock wait blocks indefinitely rather than timing
+    // out, so there is no window to mistune here.
+    const stillPending = Symbol("pending");
+    const raced = await Promise.race([
+      creating.then(() => "settled" as const),
+      new Promise((resolve) => setTimeout(() => resolve(stillPending), 300)),
+    ]);
+    expect(raced).toBe(stillPending);
+
+    releaseLock();
+    await holder;
+
+    const response = await creating;
+    expect(response.status).toBe(200);
+    const created = (await response.json()) as {
+      id: string;
+      visibility: string;
+    };
+
+    // The discriminating assertion: if the create transaction had cached
+    // "shared" (the value before the flip) instead of re-reading under the
+    // lock, the new subtask would come out shared instead of internal.
+    expect(created.visibility).toBe("internal");
+    expect(await readTaskVisibility(created.id)).toBe("internal");
+    expect(await readTaskVisibility(parent.id)).toBe("internal");
+  });
+});
