@@ -19,6 +19,7 @@ import {
   readOptions,
 } from "../../custom-field/choice-options";
 import { publishEvent } from "../../events";
+import { findInaccessibleProjectIds } from "../../project-access/find-inaccessible-project-ids";
 import {
   assertAssignableUser,
   getProjectWorkspaceId,
@@ -227,6 +228,33 @@ async function createTask({
           projectId: lockedParent.before.projectId,
           visibility: lockedParent.before.visibility,
         };
+
+        // Round-5 security review (issue #14): a hidden parent must 404
+        // exactly like a missing one -- the same convention the normal
+        // relation-creation route (create-task-relation.ts) already
+        // follows for its source/target tasks. Without this, a caller with
+        // task:create but not task:read_internal could tell a missing
+        // parent (404) apart from a shared one (200) apart from an
+        // internal one (200, but internal) just by watching this
+        // response, an existence+visibility oracle this shortcut must not
+        // open up. The same route also requires the caller to have access
+        // to the PARENT's project specifically (not just permission to
+        // create tasks in general), matching the `assertProjectAccess`
+        // check create-task-relation makes on its target task.
+        if (parentTask.visibility === "internal" && !canReadInternal) {
+          throw new HTTPException(404, {
+            message: "Parent task not found",
+          });
+        }
+        const inaccessibleParentProjectIds = await findInaccessibleProjectIds(
+          currentUserId,
+          [parentTask.projectId],
+        );
+        if (inaccessibleParentProjectIds.length > 0) {
+          throw new HTTPException(404, {
+            message: "Parent task not found",
+          });
+        }
 
         // An internal parent forces the new subtask internal regardless of
         // the project default or any explicit `visibility` in the body --

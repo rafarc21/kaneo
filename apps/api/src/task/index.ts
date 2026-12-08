@@ -1,5 +1,6 @@
 import { withVerifiedStorageObject } from "../storage/cleanup-queue";
 import { eq } from "drizzle-orm";
+import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requireEntitlement } from "../billing/require-entitlement-middleware";
 import db from "../database";
@@ -290,6 +291,25 @@ const reorderTasksRoute = createRoute({
     ),
   },
 });
+// Round-5 security review (issue #14): linking a subtask through
+// `parentTaskId` must require task:update, the same permission
+// `createTaskRelationRoute` requires for linking a subtask after the fact
+// (see ../task-relation/index.ts) -- plain task creation (no parent) only
+// ever needs task:create. Applied conditionally, since most callers of
+// this route never set `parentTaskId` and shouldn't need task:update to
+// create a task at all. Reads the raw body because middleware on
+// `createRoute` runs before validators (see AGENTS.md), so
+// `c.req.valid("json")` isn't populated yet here.
+async function requireUpdateWhenLinkingParentTask(c: Context, next: Next) {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    parentTaskId?: unknown;
+  };
+  if (typeof body?.parentTaskId === "string" && body.parentTaskId) {
+    return requireWorkspacePermission({ task: ["update"] })(c, next);
+  }
+  return next();
+}
+
 const createTaskRoute = createRoute({
   method: "post",
   operationId: "createTask",
@@ -301,6 +321,7 @@ const createTaskRoute = createRoute({
   middleware: [
     workspaceAccess.fromProject("projectId"),
     requireWorkspacePermission({ task: ["create"] }),
+    requireUpdateWhenLinkingParentTask,
     requireEntitlement,
   ] as const,
   request: {
