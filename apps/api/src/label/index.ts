@@ -242,7 +242,14 @@ const label = apiRouter<BaseVariables & { workspaceId: string }>()
     const { name, color, workspaceId, taskId } = c.req.valid("json");
     const userId = c.get("userId");
     return c.json(
-      await createLabel(name, color, taskId, workspaceId, userId),
+      await createLabel(
+        name,
+        color,
+        taskId,
+        workspaceId,
+        userId,
+        (await resolveVisibilityAccess(c)).tasks,
+      ),
       200,
     );
   })
@@ -254,7 +261,15 @@ const label = apiRouter<BaseVariables & { workspaceId: string }>()
     const { id } = c.req.valid("param");
     const { taskId } = c.req.valid("json");
     const userId = c.get("userId");
-    return c.json(await assignLabelToTask(id, taskId, userId), 200);
+    return c.json(
+      await assignLabelToTask(
+        id,
+        taskId,
+        userId,
+        (await resolveVisibilityAccess(c)).tasks,
+      ),
+      200,
+    );
   })
   .openapi(detachLabelFromTaskRoute, async (c) => {
     const { id } = c.req.valid("param");

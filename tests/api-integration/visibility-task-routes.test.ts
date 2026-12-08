@@ -266,3 +266,156 @@ describe("visibility round-3: comment writes", () => {
     expect(stillThere?.content).toBe("shared comment on internal task");
   });
 });
+
+// Round-3 security review (issue #10), finding 6: reorder and the two
+// label write paths never checked the visibility of the task ids they
+// act on, so a hidden task could be reordered outright, its presence in
+// a status-matched "expected" snapshot comparison could leak a false
+// board-changed 409, and a label could be created/attached targeting a
+// hidden task id just by supplying it in the body.
+describe("visibility round-3: reorder and label writes", () => {
+  // task:update + label:create/update but no read_internal -- distinct
+  // from `client` (which holds neither task:update nor label:create/
+  // update, so it 403s on these routes before the visibility check ever
+  // runs) and from `staff` (which holds read_internal, so an internal id
+  // is legitimately visible to it). Needed to isolate the visibility
+  // check from unrelated permission checks.
+  async function createEditor(
+    ctx: Awaited<ReturnType<typeof createVisibilityWorkspace>>,
+  ) {
+    const editorId = `user-${randomUUID()}`;
+    const [editor] = await db
+      .insert(schema.userTable)
+      .values({
+        id: editorId,
+        email: `${editorId}@example.com`,
+        emailVerified: true,
+        name: "Visibility Editor",
+      })
+      .returning();
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: ctx.workspace.id,
+      userId: editor.id,
+      role: "editor",
+      joinedAt: new Date(),
+    });
+    const permission: PermissionMap = {
+      workspace: ["read"],
+      project: ["read"],
+      task: ["read", "update"],
+      label: ["read", "create", "update"],
+    };
+    await db.insert(schema.workspaceRoleTable).values({
+      workspaceId: ctx.workspace.id,
+      role: "editor",
+      permission: JSON.stringify(permission),
+    });
+    const { app } = createApp();
+    return (path: string, init: { method?: string; body?: unknown } = {}) => {
+      mockAuthenticatedSession(editor);
+      return app.request(`/api${path}`, {
+        method: init.method ?? "GET",
+        headers: { "content-type": "application/json" },
+        body: init.body === undefined ? undefined : JSON.stringify(init.body),
+      });
+    };
+  }
+
+  it("excludes a hidden task id from reorder instead of moving it or exposing it through a different status code", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const asEditor = await createEditor(ctx);
+
+    const res = await asEditor("/task/reorder", {
+      method: "POST",
+      body: {
+        projectId: ctx.project.id,
+        tasks: [
+          { id: ctx.sharedTask.id, position: 5000 },
+          { id: ctx.internalTask.id, position: 6000 },
+        ],
+      },
+    });
+
+    expect(res.status).toBe(404);
+    expectNoInternal(await res.text(), ctx);
+    const internalAfter = await db.query.taskTable.findFirst({
+      where: eq(schema.taskTable.id, ctx.internalTask.id),
+    });
+    expect(internalAfter?.position).toBe(ctx.internalTask.position);
+    const sharedAfter = await db.query.taskTable.findFirst({
+      where: eq(schema.taskTable.id, ctx.sharedTask.id),
+    });
+    expect(sharedAfter?.position).toBe(ctx.sharedTask.position);
+  });
+
+  it("does not let a hidden task sharing the touched status cause a false board-changed 409", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const asEditor = await createEditor(ctx);
+
+    // A snapshot that accurately describes everything this caller can see
+    // (it never learns `internalTask` exists), reordering only the visible
+    // task.
+    const res = await asEditor("/task/reorder", {
+      method: "POST",
+      body: {
+        projectId: ctx.project.id,
+        tasks: [{ id: ctx.sharedTask.id, position: 42 }],
+        expectedTasks: [
+          {
+            id: ctx.sharedTask.id,
+            position: ctx.sharedTask.position,
+            status: ctx.sharedTask.status,
+          },
+        ],
+      },
+    });
+
+    expect(res.status).toBe(200);
+  });
+
+  it("404s assigning a label to an internal task, without attaching it", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const asEditor = await createEditor(ctx);
+    const [label] = await db
+      .insert(schema.labelTable)
+      .values({ workspaceId: ctx.workspace.id, name: "Bug", color: "#fff" })
+      .returning();
+
+    const res = await asEditor(`/label/${label.id}/task`, {
+      method: "PUT",
+      body: { taskId: ctx.internalTask.id },
+    });
+
+    expect(res.status).toBe(404);
+    expectNoInternal(await res.text(), ctx);
+    const refreshed = await db.query.labelTable.findFirst({
+      where: eq(schema.labelTable.id, label.id),
+    });
+    expect(refreshed?.taskId).toBeNull();
+  });
+
+  it("404s creating a label targeting an internal task, without creating it", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const asEditor = await createEditor(ctx);
+
+    const res = await asEditor("/label", {
+      method: "POST",
+      body: {
+        name: "Urgent",
+        color: "#f00",
+        workspaceId: ctx.workspace.id,
+        taskId: ctx.internalTask.id,
+      },
+    });
+
+    expect(res.status).toBe(404);
+    expectNoInternal(await res.text(), ctx);
+    const created = await db.query.labelTable.findFirst({
+      where: and(
+        eq(schema.labelTable.workspaceId, ctx.workspace.id),
+        eq(schema.labelTable.name, "Urgent"),
+      ),
+    });
+    expect(created).toBeUndefined();
+  });
+});
