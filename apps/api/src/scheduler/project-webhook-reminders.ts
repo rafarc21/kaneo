@@ -16,6 +16,7 @@ import {
   REMINDER_WINDOW_MINUTES,
 } from "./reminder-timing";
 import { activeIntegrationCondition } from "../plugins/active-integration-condition";
+import { outboundAllowed } from "../visibility/outbound-allowed";
 
 const MINUTE_MS = 60 * 1000;
 
@@ -78,6 +79,12 @@ export async function checkProjectWebhookReminders(): Promise<{
 
       for (const task of tasks) {
         if (!task.dueDate) continue;
+
+        // This scheduler bypasses the `subscribeToEvent` handlers in
+        // `plugins/registry.ts`, the only place this gate is normally wired
+        // in -- check it directly here, same skip-don't-throw semantics, so
+        // an internal task's title and due date never reach the webhook.
+        if (!(await outboundAllowed({ taskId: task.id }))) continue;
 
         const [sentRecord] = await db
           .insert(taskReminderSentTable)
