@@ -485,6 +485,17 @@ async function globalSearch(params: SearchParams): Promise<{
             readInternalCommentWorkspaceIds,
             projectTable.workspaceId,
           ),
+          // `visibleActivityInWorkspacesCondition` only gates comment rows;
+          // `activityTable.visibility` is NULL for every non-comment event
+          // (created, status_changed, etc.), so it always passes that check.
+          // Also gate on the owning task's own visibility, same as the fix
+          // applied to the workspace activity feed, or a non-comment event on
+          // an internal task leaks that task's title here.
+          visibleTaskInWorkspacesCondition(
+            readInternalTaskWorkspaceIds,
+            projectTable.workspaceId,
+            taskTable.visibility,
+          ),
         ),
       )
       .orderBy(desc(activityRelevanceScore), desc(activityTable.createdAt))
