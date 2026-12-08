@@ -83,6 +83,26 @@ export async function insertInternalAsset(
   ctx.internalAssetId = asset?.id;
 }
 
+// Configures a gitea sync integration with the default (unrestricted) rules
+// on the fixture project, so every task in it -- including the internal
+// one -- is "eligible" for the "integration-sync preview rules" read path
+// below without needing labels or an existing external link.
+export async function addGenericSyncIntegration(
+  ctx: VisibilityWorkspace,
+): Promise<void> {
+  await db.insert(schema.integrationTable).values({
+    projectId: ctx.project.id,
+    type: "gitea",
+    isActive: true,
+    config: JSON.stringify({
+      baseUrl: "https://git.example",
+      accessToken: "test-only",
+      repositoryOwner: "team",
+      repositoryName: "repo",
+    }),
+  });
+}
+
 // Starts empty on purpose: this task only builds the scaffold. Tasks 4-14
 // push entries onto this array as each read surface gets visibility
 // enforcement.
@@ -174,5 +194,15 @@ export const VISIBILITY_READ_PATHS: ReadPath[] = [
     path: (c) => `/asset/${c.internalAssetId}`,
     clientStatus: 404,
     setup: insertInternalAsset,
+  },
+  {
+    // Only the GET route is covered here: the POST /preview route (same
+    // controller, same scope query) requires `workspace:manage_settings`,
+    // which the client role never holds, so it 403s before reaching the
+    // query and can't carry this assertion.
+    name: "integration-sync preview rules",
+    path: (c) => `/integration-sync/project/${c.project.id}/gitea`,
+    staffControl: true,
+    setup: addGenericSyncIntegration,
   },
 ];

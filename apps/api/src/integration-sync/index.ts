@@ -16,6 +16,7 @@ import { previewSyncRules } from "./controllers/preview-rules";
 import { resumeSync } from "./controllers/resume-sync";
 import { reviewSyncResume } from "./controllers/review-resume";
 import { saveSyncRules } from "./controllers/save-rules";
+import { resolveVisibilityAccess } from "../visibility/resolve-visibility-access";
 import {
   resumeBody,
   resumeParams,
@@ -138,6 +139,7 @@ const resumeRoute = createRoute({
 export default apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(getRoute, async (c) => {
     const { projectId, provider } = c.req.valid("param");
+    const access = await resolveVisibilityAccess(c);
     return c.json(
       await db.transaction(async (tx) => {
         await getAuthorizedSyncProject(
@@ -152,6 +154,7 @@ export default apiRouter<BaseVariables & { workspaceId: string }>()
           readSyncRules(integration.config)!,
           tx,
           c.req.valid("query").after,
+          access,
         );
       }),
       200,
@@ -159,6 +162,7 @@ export default apiRouter<BaseVariables & { workspaceId: string }>()
   })
   .openapi(previewRoute, async (c) => {
     const { projectId, provider } = c.req.valid("param");
+    const access = await resolveVisibilityAccess(c);
     return c.json(
       await db.transaction(async (tx) => {
         await getAuthorizedSyncProject(
@@ -171,6 +175,8 @@ export default apiRouter<BaseVariables & { workspaceId: string }>()
           await getSyncIntegration(projectId, provider, tx),
           c.req.valid("json").rules,
           tx,
+          undefined,
+          access,
         );
       }),
       200,
