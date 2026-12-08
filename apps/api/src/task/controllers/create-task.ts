@@ -8,6 +8,7 @@ import {
   customFieldDefinitionTable,
   customFieldValueTable,
   projectTable,
+  taskRelationTable,
   taskTable,
   userTable,
 } from "../../database/schema";
@@ -68,6 +69,7 @@ async function createTask({
   draftAssetIds,
   visibility,
   canReadInternal,
+  parentTaskId,
 }: {
   projectId: string;
   currentUserId: string;
@@ -83,6 +85,11 @@ async function createTask({
   draftAssetIds?: string[];
   visibility?: Visibility;
   canReadInternal: boolean;
+  // Create the task as a subtask of this task in the same transaction as
+  // the insert, so an internal parent forces the child internal before
+  // task.created is published -- no window where the child is briefly
+  // shared and visible to webhooks/plugins (round-4 finding #1).
+  parentTaskId?: string;
 }) {
   const resolvedStatus = status || "to-do";
   const resolvedPriority = priority || "no-priority";
@@ -178,78 +185,130 @@ async function createTask({
       message: "Create the task in an open column to make it repeat",
     });
 
-  const { createdTask, workspaceId } = await db.transaction(async (tx) => {
-    const taskNumber = await claimTaskNumber(projectId, tx);
-    const workspaceId = await getProjectWorkspaceId(projectId, tx);
-    const nextPosition = await nextTaskPosition(
-      tx,
-      projectId,
-      resolvedStatus,
-      column?.id ?? null,
-    );
-
-    const [task] = await tx
-      .insert(taskTable)
-      .values({
+  const { createdTask, workspaceId, parentTask } = await db.transaction(
+    async (tx) => {
+      const taskNumber = await claimTaskNumber(projectId, tx);
+      const workspaceId = await getProjectWorkspaceId(projectId, tx);
+      const nextPosition = await nextTaskPosition(
+        tx,
         projectId,
-        userId: normalizedUserId ?? null,
-        title: title || "",
-        status: resolvedStatus,
-        columnId: column?.id ?? null,
-        startDate: startDate || null,
-        dueDate: dueDate || null,
-        description: description || "",
-        priority: resolvedPriority,
-        recurrence: recurrence ?? null,
-        number: taskNumber,
-        position: nextPosition,
-        visibility: resolvedVisibility,
-      })
-      .returning();
-
-    if (task && draftAssetIds?.length) {
-      const referenced = extractAssetIds(description);
-      const ids = [...new Set(draftAssetIds)].filter((id) =>
-        referenced.has(id),
+        resolvedStatus,
+        column?.id ?? null,
       );
-      if (ids.length) {
-        const claimed = await tx
-          .update(assetTable)
-          .set({
-            taskId: task.id,
-            surface: "description",
-            workspaceId,
+
+      let parentTask:
+        | { id: string; projectId: string; visibility: Visibility }
+        | undefined;
+      let finalVisibility = resolvedVisibility;
+
+      if (parentTaskId) {
+        // Scoped to the same workspace as the project the new task is being
+        // created in -- the same boundary create-task-relation enforces for
+        // its source task, so this path can't be used to reference a task
+        // in another workspace.
+        [parentTask] = await tx
+          .select({
+            id: taskTable.id,
+            projectId: taskTable.projectId,
+            visibility: taskTable.visibility,
           })
+          .from(taskTable)
+          .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
           .where(
             and(
-              inArray(assetTable.id, ids),
-              eq(assetTable.projectId, projectId),
-              eq(assetTable.createdBy, currentUserId),
-              eq(assetTable.surface, "draft"),
-              isNull(assetTable.taskId),
+              eq(taskTable.id, parentTaskId),
+              eq(projectTable.workspaceId, workspaceId),
             ),
           )
-          .returning({ id: assetTable.id });
-        if (claimed.length !== ids.length)
-          throw new HTTPException(400, {
-            message:
-              "Some staged uploads are unavailable or belong to another owner/project",
+          .limit(1);
+
+        if (!parentTask) {
+          throw new HTTPException(404, {
+            message: "Parent task not found",
           });
+        }
+
+        // An internal parent forces the new subtask internal regardless of
+        // the project default or any explicit `visibility` in the body --
+        // the same parent-wins rule create-task-relation applies when a
+        // subtask is linked after the fact, but applied before the first
+        // insert so task.created never observes the pre-inheritance value.
+        if (parentTask.visibility === "internal") {
+          finalVisibility = "internal";
+        }
       }
-    }
 
-    if (task && mergedCustomFields.length) {
-      await tx.insert(customFieldValueTable).values(
-        mergedCustomFields.map(({ fieldId, value }) => ({
-          taskId: task.id,
-          fieldId,
-          value: value.trim(),
-        })),
-      );
-    }
+      const [task] = await tx
+        .insert(taskTable)
+        .values({
+          projectId,
+          userId: normalizedUserId ?? null,
+          title: title || "",
+          status: resolvedStatus,
+          columnId: column?.id ?? null,
+          startDate: startDate || null,
+          dueDate: dueDate || null,
+          description: description || "",
+          priority: resolvedPriority,
+          recurrence: recurrence ?? null,
+          number: taskNumber,
+          position: nextPosition,
+          visibility: finalVisibility,
+        })
+        .returning();
 
-    return { createdTask: task, workspaceId };
-  });
+      if (task && parentTask) {
+        await tx.insert(taskRelationTable).values({
+          sourceTaskId: parentTask.id,
+          targetTaskId: task.id,
+          relationType: "subtask",
+        });
+      }
+
+      if (task && draftAssetIds?.length) {
+        const referenced = extractAssetIds(description);
+        const ids = [...new Set(draftAssetIds)].filter((id) =>
+          referenced.has(id),
+        );
+        if (ids.length) {
+          const claimed = await tx
+            .update(assetTable)
+            .set({
+              taskId: task.id,
+              surface: "description",
+              workspaceId,
+            })
+            .where(
+              and(
+                inArray(assetTable.id, ids),
+                eq(assetTable.projectId, projectId),
+                eq(assetTable.createdBy, currentUserId),
+                eq(assetTable.surface, "draft"),
+                isNull(assetTable.taskId),
+              ),
+            )
+            .returning({ id: assetTable.id });
+          if (claimed.length !== ids.length)
+            throw new HTTPException(400, {
+              message:
+                "Some staged uploads are unavailable or belong to another owner/project",
+            });
+        }
+      }
+
+      if (task && mergedCustomFields.length) {
+        await tx.insert(customFieldValueTable).values(
+          mergedCustomFields.map(({ fieldId, value }) => ({
+            taskId: task.id,
+            fieldId,
+            value: value.trim(),
+          })),
+        );
+      }
+
+      return { createdTask: task, workspaceId, parentTask };
+    },
+  );
 
   if (!createdTask) {
     throw new HTTPException(500, {
@@ -266,6 +325,20 @@ async function createTask({
     type: "created",
     content: null,
   });
+
+  if (parentTask) {
+    // Mirrors create-task-relation's own post-commit publish so the parent's
+    // subtask list still updates over the websocket as if the two API calls
+    // had been made separately.
+    await publishEvent("task-relation.created", {
+      sourceTaskId: parentTask.id,
+      targetTaskId: createdTask.id,
+      relationType: "subtask",
+      taskId: parentTask.id,
+      projectId: parentTask.projectId,
+      userId: currentUserId,
+    });
+  }
 
   return {
     ...createdTask,

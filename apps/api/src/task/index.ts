@@ -297,7 +297,7 @@ const createTaskRoute = createRoute({
   tags: ["Tasks"],
   summary: "Create task",
   description:
-    "Add a task to a project. It is placed in the column named by `status`.",
+    "Add a task to a project. It is placed in the column named by `status`. Pass `parentTaskId` to create it as a subtask of an existing task in the same workspace in one step; if that parent is internal, the new subtask is created internal atomically, before it is ever published as created.",
   middleware: [
     workspaceAccess.fromProject("projectId"),
     requireWorkspacePermission({ task: ["create"] }),
@@ -316,7 +316,9 @@ const createTaskRoute = createRoute({
     403: errorResponse(
       "No access to the project, or missing task:create permission",
     ),
-    404: errorResponse("Project not found"),
+    404: errorResponse(
+      "Project not found, or parentTaskId does not exist in this workspace",
+    ),
   },
 });
 
@@ -1027,6 +1029,7 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       customFields,
       draftAssetIds,
       visibility,
+      parentTaskId,
     } = c.req.valid("json");
 
     const parsedStartDate =
@@ -1054,6 +1057,7 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       customFields,
       draftAssetIds,
       visibility,
+      parentTaskId,
       canReadInternal: (await resolveVisibilityAccess(c)).tasks,
     });
 

@@ -94,6 +94,10 @@ export const createTaskBody = z.object({
     description:
       "Defaults to the project's defaultTaskVisibility. Setting 'internal' without task:read_internal is silently coerced to 'shared'.",
   }),
+  parentTaskId: z.string().optional().openapi({
+    description:
+      "Create the task as a subtask of this task in the same step, atomically. If the parent is internal, the new subtask is forced internal (overriding the project default and any explicit `visibility`) before task.created is published, so it never briefly appears shared to webhooks or plugins.",
+  }),
 });
 
 export const updateTaskBody = z.object({

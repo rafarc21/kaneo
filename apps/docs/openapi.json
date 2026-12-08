@@ -13442,7 +13442,7 @@
           "Tasks"
         ],
         "summary": "Create task",
-        "description": "Add a task to a project. It is placed in the column named by `status`.",
+        "description": "Add a task to a project. It is placed in the column named by `status`. Pass `parentTaskId` to create it as a subtask of an existing task in the same workspace in one step; if that parent is internal, the new subtask is created internal atomically, before it is ever published as created.",
         "parameters": [
           {
             "schema": {
@@ -13532,6 +13532,10 @@
                       "internal"
                     ],
                     "description": "Defaults to the project's defaultTaskVisibility. Setting 'internal' without task:read_internal is silently coerced to 'shared'."
+                  },
+                  "parentTaskId": {
+                    "type": "string",
+                    "description": "Create the task as a subtask of this task in the same step, atomically. If the parent is internal, the new subtask is forced internal (overriding the project default and any explicit `visibility`) before task.created is published, so it never briefly appears shared to webhooks or plugins."
                   }
                 },
                 "required": [
@@ -13586,7 +13590,7 @@
             }
           },
           "404": {
-            "description": "Project not found",
+            "description": "Project not found, or parentTaskId does not exist in this workspace",
             "content": {
               "application/json": {
                 "schema": {

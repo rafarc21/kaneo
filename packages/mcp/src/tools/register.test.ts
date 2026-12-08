@@ -381,6 +381,33 @@ describe("registerTools", () => {
     });
   });
 
+  it("create_task forwards parentTaskId", async () => {
+    const { server, tools } = createServerMock();
+    const client = { json: vi.fn().mockResolvedValue({ id: "subtask-1" }) };
+
+    registerTools(server as never, { client: client as never });
+
+    await tools.get("create_task")?.handler({
+      projectId: "project-1",
+      title: "Subtask",
+      description: "",
+      priority: "medium",
+      status: "open",
+      parentTaskId: "task-parent-1",
+    });
+
+    expect(client.json).toHaveBeenCalledWith("/api/task/project-1", {
+      method: "POST",
+      body: JSON.stringify({
+        title: "Subtask",
+        description: "",
+        priority: "medium",
+        status: "open",
+        parentTaskId: "task-parent-1",
+      }),
+    });
+  });
+
   it("create_task_comment forwards visibility", async () => {
     const { server, tools } = createServerMock();
     const client = { json: vi.fn().mockResolvedValue({ id: "comment-1" }) };

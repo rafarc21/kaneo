@@ -315,6 +315,9 @@ export function registerTools(
           .describe(
             "Defaults to the project's default visibility. Setting 'internal' without task:read_internal is silently coerced to 'shared' by the API.",
           ),
+        parentTaskId: optionalNonEmptyString.describe(
+          "Create this task as a subtask of an existing task, atomically, instead of calling create_task_relation afterward. If that parent is internal, the new subtask is created internal immediately, before it is ever visible outside the workspace.",
+        ),
       }),
     },
     async (args) => {
@@ -335,6 +338,9 @@ export function registerTools(
       }
       if (args.visibility !== undefined) {
         body.visibility = args.visibility;
+      }
+      if (args.parentTaskId !== undefined) {
+        body.parentTaskId = args.parentTaskId;
       }
       return run(() =>
         client.json(`/api/task/${encodeURIComponent(args.projectId)}`, {
