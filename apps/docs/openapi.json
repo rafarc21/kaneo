@@ -313,6 +313,14 @@
             "items": {
               "$ref": "#/components/schemas/TaskExternalLink"
             }
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "internal"
+            ],
+            "description": "Who can see the item: 'shared' is visible to everyone with task read access, 'internal' is hidden from roles without read_internal."
           }
         },
         "required": [
@@ -334,7 +342,8 @@
           "projectId",
           "subtaskCounts",
           "labels",
-          "externalLinks"
+          "externalLinks",
+          "visibility"
         ]
       },
       "TaskRecurrence": {
@@ -537,6 +546,14 @@
           },
           "includeSubtasks": {
             "type": "boolean"
+          },
+          "defaultTaskVisibility": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "internal"
+            ],
+            "description": "Suggested visibility for new tasks created in this project."
           },
           "workspaceId": {
             "type": "string"
@@ -912,6 +929,14 @@
           "lastTaskNumber": {
             "type": "number",
             "description": "Highest task number issued in this project; the next task gets this plus one."
+          },
+          "defaultTaskVisibility": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "internal"
+            ],
+            "description": "Suggested visibility for new tasks created in this project. Changing it requires task:read_internal."
           }
         },
         "required": [
@@ -926,7 +951,8 @@
           "isPublic",
           "archivedAt",
           "position",
-          "lastTaskNumber"
+          "lastTaskNumber",
+          "defaultTaskVisibility"
         ]
       },
       "ProjectListItem": {
@@ -1355,6 +1381,14 @@
                 "value"
               ]
             }
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "internal"
+            ],
+            "description": "Who can see the item: 'shared' is visible to everyone with task read access, 'internal' is hidden from roles without read_internal."
           }
         },
         "required": [
@@ -1369,7 +1403,8 @@
           "priority",
           "startDate",
           "dueDate",
-          "createdAt"
+          "createdAt",
+          "visibility"
         ]
       },
       "TaskByTicketId": {
@@ -1488,6 +1523,34 @@
           "task",
           "sourceProjectId",
           "destinationProjectId"
+        ]
+      },
+      "TaskVisibilityResult": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string"
+          },
+          "visibility": {
+            "type": "string",
+            "enum": [
+              "shared",
+              "internal"
+            ],
+            "description": "Who can see the item: 'shared' is visible to everyone with task read access, 'internal' is hidden from roles without read_internal."
+          },
+          "cascadedTaskIds": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            },
+            "description": "Subtask descendants whose visibility actually changed to internal as a result of this call."
+          }
+        },
+        "required": [
+          "id",
+          "visibility",
+          "cascadedTaskIds"
         ]
       },
       "TaskExport": {
@@ -1715,6 +1778,18 @@
           "eventData": {
             "description": "Type-specific payload. For status_changed, oldStatus/newStatus are slugs and oldStatusName/newStatusName carry current configured column names when available."
           },
+          "visibility": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "shared",
+              "internal",
+              null
+            ],
+            "description": "Set for comment activities ('shared' or 'internal'). Null for every other activity type."
+          },
           "excerpt": {
             "type": [
               "string",
@@ -1775,6 +1850,7 @@
           "id",
           "type",
           "createdAt",
+          "visibility",
           "excerpt",
           "userId",
           "userName",
@@ -1824,6 +1900,18 @@
           "eventData": {
             "description": "Type-specific payload, e.g. { oldStatus, newStatus } for status_changed. Null for plain comments."
           },
+          "visibility": {
+            "type": [
+              "string",
+              "null"
+            ],
+            "enum": [
+              "shared",
+              "internal",
+              null
+            ],
+            "description": "Set for comment activities ('shared' or 'internal'). Null for every other activity type."
+          },
           "externalUserName": {
             "type": [
               "string",
@@ -1859,6 +1947,7 @@
           "updatedAt",
           "userId",
           "content",
+          "visibility",
           "externalUserName",
           "externalUserAvatar",
           "externalSource",
@@ -4637,6 +4726,15 @@
           "assignTasks": {
             "type": "boolean"
           },
+          "readInternalTasks": {
+            "type": "boolean"
+          },
+          "createComments": {
+            "type": "boolean"
+          },
+          "readInternalComments": {
+            "type": "boolean"
+          },
           "createLabels": {
             "type": "boolean"
           },
@@ -4678,6 +4776,9 @@
           "createTasks",
           "deleteTasks",
           "assignTasks",
+          "readInternalTasks",
+          "createComments",
+          "readInternalComments",
           "createLabels",
           "updateLabels",
           "deleteLabels",
@@ -11110,6 +11211,14 @@
                   },
                   "slug": {
                     "type": "string"
+                  },
+                  "defaultTaskVisibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Suggested visibility for new tasks created in this project. Defaults to 'internal'. Changing it from its current stored value requires task:read_internal."
                   }
                 },
                 "required": [
@@ -11294,6 +11403,14 @@
                   },
                   "includeSubtasks": {
                     "type": "boolean"
+                  },
+                  "defaultTaskVisibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Suggested visibility for new tasks created in this project. Changing it from its current stored value requires task:read_internal."
                   }
                 },
                 "required": [
@@ -13325,7 +13442,7 @@
           "Tasks"
         ],
         "summary": "Create task",
-        "description": "Add a task to a project. It is placed in the column named by `status`.",
+        "description": "Add a task to a project. It is placed in the column named by `status`. Pass `parentTaskId` to create it as a subtask of an existing task in the same workspace in one step; if that parent is internal, the new subtask is created internal atomically, before it is ever published as created.",
         "parameters": [
           {
             "schema": {
@@ -13407,6 +13524,18 @@
                         "value"
                       ]
                     }
+                  },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Defaults to the project's defaultTaskVisibility. Setting 'internal' without task:read_internal is silently coerced to 'shared'."
+                  },
+                  "parentTaskId": {
+                    "type": "string",
+                    "description": "Create the task as a subtask of this task in the same step, atomically. If the parent is internal, the new subtask is forced internal (overriding the project default and any explicit `visibility`) before task.created is published, so it never briefly appears shared to webhooks or plugins."
                   }
                 },
                 "required": [
@@ -13451,7 +13580,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing task:create permission",
+            "description": "No access to the project, missing task:create, or missing task:update when linking a parent task",
             "content": {
               "application/json": {
                 "schema": {
@@ -13461,7 +13590,7 @@
             }
           },
           "404": {
-            "description": "Project not found",
+            "description": "Project not found, or parentTaskId does not exist in this workspace",
             "content": {
               "application/json": {
                 "schema": {
@@ -14205,6 +14334,104 @@
           },
           "409": {
             "description": "Task or project moved concurrently; retry the move",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "429": {
+            "$ref": "#/components/responses/ApiKeyRateLimited"
+          }
+        }
+      }
+    },
+    "/task/visibility/{id}": {
+      "put": {
+        "operationId": "updateTaskVisibility",
+        "tags": [
+          "Tasks"
+        ],
+        "summary": "Set task visibility",
+        "description": "Mark a task shared or internal. Setting internal cascades to every subtask descendant. Setting shared is rejected while the task's parent is internal; flip the parent first. Never available through the full-body task update.",
+        "parameters": [
+          {
+            "schema": {
+              "type": "string"
+            },
+            "required": true,
+            "name": "id",
+            "in": "path"
+          }
+        ],
+        "requestBody": {
+          "required": true,
+          "content": {
+            "application/json": {
+              "schema": {
+                "type": "object",
+                "properties": {
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Who can see the item: 'shared' is visible to everyone with task read access, 'internal' is hidden from roles without read_internal."
+                  }
+                },
+                "required": [
+                  "visibility"
+                ]
+              }
+            }
+          }
+        },
+        "responses": {
+          "200": {
+            "description": "The task's new visibility and any subtask descendants it cascaded to",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/TaskVisibilityResult"
+                }
+              }
+            }
+          },
+          "401": {
+            "description": "Missing or invalid credentials",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "403": {
+            "description": "No access to the project, or missing task:update or task:read_internal permission",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "404": {
+            "description": "Task not found",
+            "content": {
+              "application/json": {
+                "schema": {
+                  "$ref": "#/components/schemas/ApiError"
+                }
+              }
+            }
+          },
+          "409": {
+            "description": "Task's parent is internal; it can't be set shared",
             "content": {
               "application/json": {
                 "schema": {
@@ -16114,7 +16341,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing task:update permission",
+            "description": "No access to the project, or missing task:update/comment:create permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -16313,7 +16540,7 @@
           "Comments"
         ],
         "summary": "Get task comments",
-        "description": "Get every comment on a task, oldest first, each with its author's name and avatar.",
+        "description": "Get every comment on a task, oldest first, each with its author's name and avatar. Internal comments are omitted for callers without comment:read_internal.",
         "parameters": [
           {
             "schema": {
@@ -16379,7 +16606,7 @@
           "Comments"
         ],
         "summary": "Create task comment",
-        "description": "Add a comment to a task. Mentions in the content notify the mentioned users, and the assignee is notified too. Returns the stored activity row, which carries no author object -- read the list route for that.",
+        "description": "Add a comment to a task. Mentions in the content notify the mentioned users, and the assignee is notified too. Returns the stored activity row, which carries no author object -- read the list route for that. Defaults to internal visibility for callers with comment:read_internal; everyone else's comment is always stored as shared.",
         "parameters": [
           {
             "schema": {
@@ -16418,6 +16645,14 @@
                       "kaneo"
                     ],
                     "description": "The tool the comment was imported from. Supplying external attribution requires workspace:manage_settings."
+                  },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Defaults to 'internal' for callers with comment:read_internal, otherwise ignored and stored as 'shared'."
                   }
                 },
                 "required": [
@@ -16459,7 +16694,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, missing task:update permission, or external attribution without workspace:manage_settings",
+            "description": "No access to the project, missing task:update/comment:create permission, or external attribution without workspace:manage_settings",
             "content": {
               "application/json": {
                 "schema": {
@@ -16491,7 +16726,7 @@
           "Comments"
         ],
         "summary": "Update task comment",
-        "description": "Edit a comment. Only the comment's author may do this.",
+        "description": "Edit a comment. Only the comment's author may do this. Changing visibility additionally requires comment:read_internal.",
         "parameters": [
           {
             "schema": {
@@ -16513,6 +16748,14 @@
                     "type": "string",
                     "minLength": 1,
                     "maxLength": 10000
+                  },
+                  "visibility": {
+                    "type": "string",
+                    "enum": [
+                      "shared",
+                      "internal"
+                    ],
+                    "description": "Changes the comment's visibility. Only the author with comment:read_internal may set this; everyone else gets a 403 for including it."
                   }
                 },
                 "required": [
@@ -16554,7 +16797,7 @@
             }
           },
           "403": {
-            "description": "Not the author, or missing task:update permission",
+            "description": "Not the author, missing task:update/comment:create permission, or missing comment:read_internal to change visibility",
             "content": {
               "application/json": {
                 "schema": {
@@ -16617,7 +16860,7 @@
             }
           },
           "403": {
-            "description": "Not the author, or missing task:update permission",
+            "description": "Not the author, or missing task:update/comment:create permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -16685,7 +16928,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing read permission",
+            "description": "No access to the project, or missing task:read or task:read_internal permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -16750,7 +16993,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing read permission",
+            "description": "No access to the project, or missing task:read or task:read_internal permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -16851,7 +17094,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing task:update permission",
+            "description": "No access to the project, or missing task:update or task:read_internal permission",
             "content": {
               "application/json": {
                 "schema": {
@@ -16949,7 +17192,7 @@
             }
           },
           "403": {
-            "description": "No access to the project, or missing task:update permission",
+            "description": "No access to the project, or missing task:update or task:read_internal permission",
             "content": {
               "application/json": {
                 "schema": {

@@ -68,6 +68,10 @@ async function setup(actions: string[] = ["create", "update"]) {
       title: "Local title",
       description: "Local description",
       number: 1,
+      // This suite is about GitLab sync boundaries, not visibility; an
+      // internal task is never sync-eligible, so keep it shared like
+      // before the visibility feature existed.
+      visibility: "shared",
     })
     .returning();
   await db.insert(schema.externalLinkTable).values({

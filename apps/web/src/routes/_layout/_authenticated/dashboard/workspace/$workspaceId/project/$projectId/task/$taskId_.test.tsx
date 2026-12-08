@@ -184,6 +184,9 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
     canUpdateTasks: () => true,
     canUpdateProjects: () => false,
     canUpdateLabels: () => true,
+    canReadInternalTasks: () => false,
+    canReadInternalComments: () => false,
+    isCheckingPermissions: false,
   }),
 }));
 vi.mock("@/components/providers/auth-provider/hooks/use-auth", () => ({

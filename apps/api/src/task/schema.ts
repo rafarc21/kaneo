@@ -1,4 +1,5 @@
 import { pagingNumber, z } from "../openapi";
+import { visibilitySchema } from "../visibility/visibility";
 import { MAX_TASK_POSITION } from "./controllers/next-task-position";
 import { taskRecurrenceSchema } from "./recurrence/schema";
 import { TICKET_ID_PATTERN } from "./ticket-id";
@@ -89,6 +90,14 @@ export const createTaskBody = z.object({
   customFields: z
     .array(z.object({ fieldId: z.string(), value: z.string() }))
     .optional(),
+  visibility: visibilitySchema.optional().openapi({
+    description:
+      "Defaults to the project's defaultTaskVisibility. Setting 'internal' without task:read_internal is silently coerced to 'shared'.",
+  }),
+  parentTaskId: z.string().optional().openapi({
+    description:
+      "Create the task as a subtask of this task in the same step, atomically. If the parent is internal, the new subtask is forced internal (overriding the project default and any explicit `visibility`) before task.created is published, so it never briefly appears shared to webhooks or plugins.",
+  }),
 });
 
 export const updateTaskBody = z.object({
@@ -195,6 +204,8 @@ export const descriptionMatchesQuery = z.object({
 });
 
 export const duplicateTaskBody = z.object({ title: z.string().optional() });
+
+export const updateVisibilityBody = z.object({ visibility: visibilitySchema });
 
 export const stagedImageUploadBody = imageUploadBody.extend({
   surface: z.literal("description"),

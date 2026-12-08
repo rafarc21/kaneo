@@ -3,6 +3,11 @@ import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import db, { schema } from "../database";
 import { assertProjectAccess } from "../project-access/assert-project-access";
+import {
+  assertScopeVisible,
+  type VisibilityScope,
+} from "../visibility/assert-scope-visible";
+import type { Visibility } from "../visibility/visibility";
 import { validateWorkspaceAccess } from "./validate-workspace-access";
 
 type LookupResource =
@@ -53,7 +58,12 @@ type WorkspaceAccessMiddlewareConfig = {
   sources: WorkspaceIdSource[];
 };
 
-type ResourceScope = { workspaceId: string; projectId: string | null };
+type ResourceScope = {
+  workspaceId: string;
+  projectId: string | null;
+  taskVisibility?: Visibility | null;
+  commentVisibility?: Visibility | null;
+};
 
 async function readJsonObjectBody(
   c: Context,
@@ -78,6 +88,7 @@ export function workspaceAccessMiddleware(
     let workspaceId: string | null = null;
     let projectIds: string[] = [];
     let notFoundMessage = WORKSPACE_NOT_FOUND;
+    const scopes: VisibilityScope[] = [];
 
     for (const source of config.sources) {
       if (source.type === "query") {
@@ -109,6 +120,7 @@ export function workspaceAccessMiddleware(
           }
           workspaceId = scope.workspaceId;
           projectIds = scope.projectId ? [scope.projectId] : [];
+          scopes.push(scope);
         }
       } else if (source.type === "lookupMany") {
         const body = await readJsonObjectBody(c);
@@ -121,8 +133,10 @@ export function workspaceAccessMiddleware(
             notFoundMessage = TASKS_NOT_FOUND;
             const tasks = await db
               .select({
+                id: schema.taskTable.id,
                 workspaceId: schema.projectTable.workspaceId,
                 projectId: schema.projectTable.id,
+                taskVisibility: schema.taskTable.visibility,
               })
               .from(schema.taskTable)
               .innerJoin(
@@ -136,6 +150,15 @@ export function workspaceAccessMiddleware(
             if (workspaceIds.length === 0) {
               throw new HTTPException(404, { message: notFoundMessage });
             }
+            // A genuinely nonexistent id mixed into an otherwise-valid batch
+            // must 404 the whole request exactly like a hidden id does --
+            // otherwise comparing "all tasks found" (200) against "one
+            // hidden" (404) lets a caller tell a hidden task apart from one
+            // that never existed.
+            const foundIds = new Set(tasks.map((task) => task.id));
+            if (new Set(taskIds).size !== foundIds.size) {
+              throw new HTTPException(404, { message: notFoundMessage });
+            }
             if (workspaceIds.length > 1) {
               throw new HTTPException(400, {
                 message: "All tasks must belong to the same workspace",
@@ -143,6 +166,12 @@ export function workspaceAccessMiddleware(
             }
             workspaceId = workspaceIds[0] ?? null;
             projectIds = [...new Set(tasks.map((task) => task.projectId))];
+            // Any single hidden task in the batch 404s the whole request --
+            // a bulk operation must not silently skip it and write the rest,
+            // since the caller asked to act on all of them together.
+            for (const task of tasks) {
+              scopes.push({ taskVisibility: task.taskVisibility });
+            }
           }
         }
       }
@@ -167,6 +196,8 @@ export function workspaceAccessMiddleware(
     await assertProjectAccess(userId, projectIds);
 
     c.set("workspaceId", workspaceId);
+
+    await assertScopeVisible(c, scopes, notFoundMessage);
 
     return next();
   };
@@ -194,6 +225,7 @@ async function lookupScope(
         .select({
           workspaceId: schema.projectTable.workspaceId,
           projectId: schema.projectTable.id,
+          taskVisibility: schema.taskTable.visibility,
         })
         .from(schema.taskTable)
         .innerJoin(
@@ -212,6 +244,7 @@ async function lookupScope(
           taskId: schema.labelTable.taskId,
           taskWorkspaceId: schema.projectTable.workspaceId,
           taskProjectId: schema.projectTable.id,
+          taskVisibility: schema.taskTable.visibility,
         })
         .from(schema.labelTable)
         .leftJoin(
@@ -230,6 +263,9 @@ async function lookupScope(
       return {
         workspaceId: label.workspaceId,
         projectId: label.taskProjectId ?? null,
+        // A label with no task isn't task-scoped, so there is nothing to
+        // hide: `taskVisibility` is `null` for those rows.
+        taskVisibility: label.taskId ? label.taskVisibility : null,
       };
     }
 
@@ -241,6 +277,7 @@ async function lookupScope(
           workspaceId: schema.labelDeletionTable.workspaceId,
           taskWorkspaceId: schema.projectTable.workspaceId,
           projectId: schema.projectTable.id,
+          taskVisibility: schema.taskTable.visibility,
         })
         .from(schema.labelDeletionTable)
         .innerJoin(
@@ -263,7 +300,11 @@ async function lookupScope(
         pending.workspaceId !== pending.taskWorkspaceId
       )
         return null;
-      return { workspaceId: pending.workspaceId, projectId: pending.projectId };
+      return {
+        workspaceId: pending.workspaceId,
+        projectId: pending.projectId,
+        taskVisibility: pending.taskVisibility,
+      };
     }
 
     case "timeEntry": {
@@ -271,6 +312,7 @@ async function lookupScope(
         .select({
           workspaceId: schema.projectTable.workspaceId,
           projectId: schema.projectTable.id,
+          taskVisibility: schema.taskTable.visibility,
         })
         .from(schema.timeEntryTable)
         .innerJoin(
@@ -291,6 +333,8 @@ async function lookupScope(
         .select({
           workspaceId: schema.projectTable.workspaceId,
           projectId: schema.projectTable.id,
+          taskVisibility: schema.taskTable.visibility,
+          commentVisibility: schema.activityTable.visibility,
         })
         .from(schema.activityTable)
         .innerJoin(
@@ -311,6 +355,12 @@ async function lookupScope(
         .select({
           workspaceId: schema.projectTable.workspaceId,
           projectId: schema.projectTable.id,
+          commentVisibility: schema.activityTable.visibility,
+          // A comment's own visibility isn't enough: a `shared` comment
+          // attached to an `internal` task is still inside a task the
+          // caller can't see at all, so the owning task's hiding has to
+          // win over the comment's own, more permissive, marking.
+          taskVisibility: schema.taskTable.visibility,
         })
         .from(schema.activityTable)
         .innerJoin(

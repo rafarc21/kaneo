@@ -813,7 +813,13 @@
 			"moveDialogTitle": "¿Mover a otro espacio de trabajo?",
 			"moveTargetLabel": "Espacio de trabajo",
 			"moving": "Moviendo...",
-			"tasksTitle": "Tareas"
+			"tasksTitle": "Tareas",
+			"defaultTaskVisibility": {
+				"description": "What new tasks in this project default to.",
+				"internal": "Internal",
+				"label": "New task visibility",
+				"shared": "Shared"
+			}
 		},
 		"projectIntegrations": {
 			"pageTitle": "Integraciones",
@@ -1256,7 +1262,8 @@
 				"member": "Members",
 				"invitation": "Invitations",
 				"team": "Teams",
-				"ac": "Roles and permissions"
+				"ac": "Roles and permissions",
+				"comment": "Comments"
 			},
 			"permissions": {
 				"project": {
@@ -1301,6 +1308,10 @@
 					"assign": {
 						"label": "Asignar",
 						"description": "Puede asignar tareas a miembros"
+					},
+					"read_internal": {
+						"description": "View tasks marked internal, hidden from roles without this permission.",
+						"label": "View internal tasks"
 					}
 				},
 				"label": {
@@ -1403,6 +1414,16 @@
 					"delete": {
 						"label": "Delete roles",
 						"description": "Delete custom workspace roles."
+					}
+				},
+				"comment": {
+					"create": {
+						"description": "Add comments to tasks.",
+						"label": "Create comments"
+					},
+					"read_internal": {
+						"description": "View comments marked internal, hidden from roles without this permission.",
+						"label": "View internal comments"
 					}
 				}
 			},
@@ -3373,7 +3394,13 @@
 			},
 			"importedFrom": "Imported from {{source}}",
 			"importedBy": "Imported by {{name}}",
-			"commentedOnForge": "comentado en {{forge}}"
+			"commentedOnForge": "comentado en {{forge}}",
+			"visibility": {
+				"internal": "Internal",
+				"internalMarker": "Internal comment",
+				"shared": "Shared",
+				"toggle": "Change comment visibility"
+			}
 		},
 		"movedFromOtherProject": "moved task from another project to \"{{to}}\""
 	},
@@ -4022,6 +4049,14 @@
 			"durationSeconds": "{{seconds, number}} s",
 			"durationMinutes": "{{minutes, number}} min",
 			"durationHoursMinutes": "{{hours, number}} h {{minutes, number}} min"
+		},
+		"visibility": {
+			"internal": "Internal",
+			"internalBadge": "Internal task",
+			"label": "Visibility",
+			"shared": "Shared",
+			"toggleTooltip": "Change task visibility",
+			"updateError": "Failed to update task visibility"
 		}
 	},
 	"invitations": {

@@ -5,6 +5,7 @@ import useGetWorkspaceUsers from "@/hooks/queries/workspace-users/use-get-worksp
 import { formatDateMedium, formatRelativeTime } from "@/lib/format";
 import { getInitials } from "@/lib/get-initials";
 import { getPriorityLabel, getStatusLabel } from "@/lib/i18n/domain";
+import type { Visibility } from "@/types/task";
 import { Avatar, AvatarFallback, AvatarImage } from "../ui/avatar";
 import {
   HoverCard,
@@ -27,6 +28,7 @@ type ActivityItem = {
   externalUserAvatar?: string | null;
   externalSource?: string | null;
   externalUrl?: string | null;
+  visibility?: Visibility | null;
 };
 
 function getEventDataRecord(
@@ -463,6 +465,7 @@ function Activity({
             }
             externalSource={activity.externalSource}
             externalUrl={activity.externalUrl}
+            visibility={activity.visibility ?? undefined}
           />
         </TimelineContent>
       </TimelineItem>

@@ -16,6 +16,7 @@ import {
   safeOutboundError,
   sendOutboundRequest,
 } from "../utils/outbound-request";
+import { COMMENT_READ_INTERNAL } from "../visibility/read-internal-permissions";
 import { getLocalizedDeliveryContent } from "./delivery-copy";
 import { resolveEmailTask } from "./resolve-email-task";
 import { decryptSecret } from "./secrets";
@@ -371,12 +372,20 @@ export async function deliverNotification(
     where: eq(notificationTable.id, notificationId),
   });
 
+  const notificationEventData =
+    notification?.eventData && typeof notification.eventData === "object"
+      ? (notification.eventData as Record<string, unknown>)
+      : null;
   if (
     !notification ||
     !(await canReceiveResourceNotification(
       notification.userId,
       notification.resourceId,
       notification.resourceType,
+      db,
+      notificationEventData?.commentVisibility === "internal"
+        ? COMMENT_READ_INTERNAL
+        : undefined,
     ))
   ) {
     return;
@@ -503,7 +512,11 @@ export async function deliverNotification(
     deliveries.push(
       (async () => {
         const task = context.taskId
-          ? await resolveEmailTask(context.taskId)
+          ? await resolveEmailTask(
+              context.taskId,
+              notification.userId,
+              context.workspaceId,
+            )
           : undefined;
         await sendNotificationEmail(recipient, content.title, {
           title: content.title,

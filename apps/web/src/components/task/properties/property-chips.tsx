@@ -1,7 +1,8 @@
-import { ArrowRight, Calendar } from "lucide-react";
+import { ArrowRight, Calendar, EyeOffIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import { propertyChipClass } from "@/components/custom-fields/property-chip-class";
 import icons from "@/constants/project-icons";
+import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
 import { getColumnIcon } from "@/lib/column";
 import { formatDateShort } from "@/lib/format";
@@ -19,6 +20,7 @@ import TaskStatusPopover from "../task-status-popover";
 import { AssigneeAvatar } from "./assignee-avatar";
 import { dueDateTextClass } from "./due-date-text-class";
 import { LabelsValue } from "./labels-value";
+import { TaskVisibilityPopover } from "./task-visibility-popover";
 import { useTaskProperties } from "./use-task-properties";
 
 type PropertyChipsProps = {
@@ -44,6 +46,9 @@ export function PropertyChips({
   const { t } = useTranslation();
   const { task, project, labels, status, assignee, dueStatus, canMoveTask } =
     useTaskProperties(taskId, projectId, workspaceId);
+  const { canReadInternalTasks, isCheckingPermissions } =
+    useWorkspacePermission();
+  const showVisibility = !isCheckingPermissions && canReadInternalTasks();
 
   if (!task) return null;
 
@@ -141,6 +146,20 @@ export function PropertyChips({
             <LabelsValue labels={labels} />
           </button>
         </TaskLabelsPopover>
+        {showVisibility && (
+          <TaskVisibilityPopover task={task}>
+            <button
+              type="button"
+              data-task-action="visibility"
+              className={chip}
+            >
+              {task.visibility === "internal" && <EyeOffIcon />}
+              <span className="truncate">
+                {t(`tasks:visibility.${task.visibility ?? "shared"}`)}
+              </span>
+            </button>
+          </TaskVisibilityPopover>
+        )}
       </div>
       <div className="flex flex-wrap items-center gap-1.5">
         {canMoveTask ? (

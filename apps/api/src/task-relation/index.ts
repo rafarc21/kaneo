@@ -14,6 +14,8 @@ import { assertProjectAccess } from "../project-access/assert-project-access";
 import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { assertScopeVisible } from "../visibility/assert-scope-visible";
+import { resolveVisibilityAccess } from "../visibility/resolve-visibility-access";
 import createTaskRelation from "./controllers/create-task-relation";
 import deleteTaskRelation from "./controllers/delete-task-relation";
 import getProjectTaskRelations from "./controllers/get-project-task-relations";
@@ -35,6 +37,7 @@ async function scopeOfTask(taskId: string) {
     .select({
       workspaceId: projectTable.workspaceId,
       projectId: projectTable.id,
+      taskVisibility: taskTable.visibility,
     })
     .from(taskTable)
     .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
@@ -58,23 +61,45 @@ async function scopeToSourceTask(c: Context, next: Next) {
 
   const body = (await c.req.json().catch(() => ({}))) as {
     sourceTaskId?: unknown;
+    targetTaskId?: unknown;
   };
   const sourceTaskId =
     typeof body?.sourceTaskId === "string" ? body.sourceTaskId : null;
   if (!sourceTaskId) {
     throw new HTTPException(400, { message: "sourceTaskId is required" });
   }
+  const targetTaskId =
+    typeof body?.targetTaskId === "string" ? body.targetTaskId : null;
 
+  // The message is identical whether the source is missing entirely or
+  // exists but is hidden (see the target check below) -- a caller must not
+  // be able to tell "never existed" apart from "exists but you can't see
+  // it" by comparing error text.
   const scope = await scopeOfTask(sourceTaskId);
   if (!scope) {
-    throw new HTTPException(404, { message: "Source task not found" });
+    throw new HTTPException(404, {
+      message: "Source or target task not found",
+    });
   }
 
   await validateWorkspaceAccess(userId, scope.workspaceId, undefined, {
-    notFoundMessage: "Source task not found",
+    notFoundMessage: "Source or target task not found",
   });
   await assertProjectAccess(userId, scope.projectId);
   c.set("workspaceId", scope.workspaceId);
+
+  // A hidden target task must 404 the same way a hidden source task does.
+  // Otherwise a caller without task:read_internal could confirm an internal
+  // task's existence -- and link their own task under it, flipping it to
+  // internal per the subtask-inheritance rule -- just by supplying its id
+  // here, without the id ever being shown to them anywhere else.
+  const targetScope = targetTaskId ? await scopeOfTask(targetTaskId) : null;
+  await assertScopeVisible(
+    c,
+    targetScope ? [scope, targetScope] : [scope],
+    "Source or target task not found",
+  );
+
   return next();
 }
 
@@ -101,6 +126,12 @@ async function scopeToRelation(c: Context, next: Next) {
   });
   await assertProjectAccess(userId, scope.projectId);
   c.set("workspaceId", scope.workspaceId);
+
+  // A relation whose source task is hidden must 404 identically to a
+  // relation that doesn't exist, not 403 -- a permission-shaped error here
+  // would itself confirm the relation (and the internal task) exist.
+  await assertScopeVisible(c, [scope], "Task relation not found");
+
   return next();
 }
 
@@ -205,7 +236,13 @@ const deleteTaskRelationRoute = createRoute({
 const taskRelation = apiRouter<BaseVariables & { workspaceId: string }>()
   // Registered before "/{taskId}" so the literal segment is matched first.
   .openapi(getProjectTaskRelationsRoute, async (c) =>
-    c.json(await getProjectTaskRelations(c.req.valid("param").projectId), 200),
+    c.json(
+      await getProjectTaskRelations(
+        c.req.valid("param").projectId,
+        await resolveVisibilityAccess(c),
+      ),
+      200,
+    ),
   )
   .openapi(getTaskRelationsRoute, async (c) =>
     c.json(
@@ -213,6 +250,7 @@ const taskRelation = apiRouter<BaseVariables & { workspaceId: string }>()
         c.req.valid("param").taskId,
         c.get("workspaceId"),
         c.get("userId"),
+        await resolveVisibilityAccess(c),
       ),
       200,
     ),

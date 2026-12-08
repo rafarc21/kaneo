@@ -14,6 +14,7 @@ async function createLabel(
   taskId: string | undefined,
   workspaceId: string,
   userId: string,
+  canReadInternal: boolean,
 ) {
   const deleting = await db.query.labelTable.findFirst({
     where: and(
@@ -31,6 +32,7 @@ async function createLabel(
         id: taskTable.id,
         projectId: taskTable.projectId,
         workspaceId: projectTable.workspaceId,
+        visibility: taskTable.visibility,
       })
       .from(taskTable)
       .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
@@ -44,6 +46,16 @@ async function createLabel(
     }
 
     if (task.workspaceId !== workspaceId) {
+      throw new HTTPException(404, {
+        message: "Task not found",
+      });
+    }
+
+    // A hidden task 404s the same as one that doesn't exist -- otherwise a
+    // caller without task:read_internal could create a label targeting an
+    // internal task's id just by supplying it, without ever being told it
+    // exists any other way.
+    if (task.visibility === "internal" && !canReadInternal) {
       throw new HTTPException(404, {
         message: "Task not found",
       });

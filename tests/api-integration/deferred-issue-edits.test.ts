@@ -103,6 +103,10 @@ async function seed(type = "github") {
       title: "B",
       description: "old body",
       status: "to-do",
+      // This suite is about deferred issue-edit sync machinery, not
+      // visibility; an internal task is never sync-eligible, so keep it
+      // shared like before the visibility feature existed.
+      visibility: "shared",
     })
     .returning();
   const [integration] = await db

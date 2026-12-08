@@ -3,9 +3,20 @@ import db from "../../database";
 import {
   customFieldDefinitionTable,
   customFieldValueTable,
+  taskTable,
 } from "../../database/schema";
+import {
+  SHARED_ONLY,
+  type VisibilityAccess,
+} from "../../visibility/visibility-access";
+import { visibleTaskCondition } from "../../visibility/visible-task-condition";
 
-export default async function getCustomFieldFilterValues(projectId: string) {
+export default async function getCustomFieldFilterValues(
+  projectId: string,
+  // Fail closed: a caller that forgets to resolve the request's visibility
+  // access never sees a filter value sourced from an internal task.
+  access: VisibilityAccess = SHARED_ONLY,
+) {
   const fields = await db
     .select()
     .from(customFieldDefinitionTable)
@@ -20,6 +31,7 @@ export default async function getCustomFieldFilterValues(projectId: string) {
       value: customFieldValueTable.value,
     })
     .from(customFieldValueTable)
+    .innerJoin(taskTable, eq(customFieldValueTable.taskId, taskTable.id))
     .where(
       and(
         inArray(
@@ -28,6 +40,7 @@ export default async function getCustomFieldFilterValues(projectId: string) {
         ),
         isNotNull(customFieldValueTable.value),
         ne(customFieldValueTable.value, ""),
+        visibleTaskCondition(access),
       ),
     );
   const valuesByField = new Map<string, string[]>();

@@ -20,6 +20,7 @@ describe("normalizeProjectValues", () => {
       description: "",
       icon: "Layout",
       includeSubtasks: true,
+      defaultTaskVisibility: "shared",
     });
   });
 });
@@ -44,6 +45,7 @@ describe("getProjectFieldChanges", () => {
       description: false,
       icon: false,
       includeSubtasks: false,
+      defaultTaskVisibility: false,
     });
   });
 

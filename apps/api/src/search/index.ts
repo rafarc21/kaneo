@@ -43,6 +43,7 @@ const search = apiRouter().openapi(globalSearchRoute, async (c) => {
       workspaceId,
       projectId,
       limit,
+      apiKeyPermissions: c.get("apiKey")?.permissions,
     }),
     200,
   );

@@ -24,6 +24,10 @@ async function fixture(role = "admin") {
       number: 1,
       status: "to-do",
       columnId: columns.todo.id,
+      // This test is about custom-field read authorization, not task
+      // visibility; keep the task reachable by a role scoped to task:read
+      // only, like before the visibility feature existed.
+      visibility: "shared",
     })
     .returning();
   const [field] = await db

@@ -37,6 +37,10 @@ async function fixture() {
       number: 1,
       status: "extra-236",
       description: "Body",
+      // This file tests pagination/revisions, not visibility; keep the
+      // fixture task reachable through the public board like before the
+      // visibility feature existed.
+      visibility: "shared",
     })
     .returning();
   const [integration] = await db

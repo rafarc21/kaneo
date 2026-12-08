@@ -379,6 +379,42 @@ describe("project WebSocket read authorization", () => {
     expect((await closed)[0]).toBe(1008);
     expect(leaked).not.toHaveBeenCalled();
   });
+
+  it("restricts internal task delivery to the API key's own scope, not just the owner's role", async () => {
+    await initializeWebSocketAdapter();
+    await db
+      .update(schema.workspaceUserTable)
+      .set({ role: "owner" })
+      .where(eq(schema.workspaceUserTable.userId, userId));
+    const { key } = await createScopedKey({
+      project: ["read"],
+      task: ["read"],
+    });
+    const browser = await connect(projectId, {
+      cookie: "test-session=valid",
+      origin: "http://localhost:5173",
+    });
+    const keyed = await connect(projectId, { "x-api-key": key });
+    expect(browser.status).toBe(101);
+    expect(keyed.status).toBe(101);
+    const keyedMessage = once(keyed.socket, "message");
+
+    const browserMessage = once(browser.socket, "message");
+    broadcastToProject(projectId, {
+      type: "TASK_UPDATED",
+      projectId,
+      taskId: "internal-task",
+      taskVisibility: "internal",
+    });
+    await browserMessage;
+    // Races the keyed connection's own "message" event against a timeout:
+    // the fix must never deliver, not just deliver slower than the browser.
+    const outcome = await Promise.race([
+      keyedMessage.then(() => "received"),
+      new Promise((resolve) => setTimeout(() => resolve("timeout"), 300)),
+    ]);
+    expect(outcome).toBe("timeout");
+  });
 });
 
 describe("archived workspaces", () => {

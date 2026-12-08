@@ -17,7 +17,6 @@ import CircularProgress from "@/components/ui/circular-progress";
 import { Input } from "@/components/ui/input";
 import useCreateTask from "@/hooks/mutations/task/use-create-task";
 import { useDeleteTask } from "@/hooks/mutations/task/use-delete-task";
-import useCreateTaskRelation from "@/hooks/mutations/task-relation/use-create-task-relation";
 import { useGetColumns } from "@/hooks/queries/column/use-get-columns";
 import useGetTaskRelations from "@/hooks/queries/task-relation/use-get-task-relations";
 import useActiveWorkspace from "@/hooks/queries/workspace/use-active-workspace";
@@ -61,7 +60,6 @@ export default function TaskSubtasks({
     workspace?.id ?? "",
   );
   const createTask = useCreateTask();
-  const createRelation = useCreateTaskRelation();
   const { mutateAsync: deleteTask } = useDeleteTask();
   const { data: columns = [], isLoading: isLoadingColumns } =
     useGetColumns(projectId);
@@ -244,18 +242,27 @@ export default function TaskSubtasks({
     if (!initialStatus) return;
 
     try {
-      const newTask = await createTask.mutateAsync({
+      // Create the subtask and link it to this task in one API call so an
+      // internal parent's visibility applies before task.created ever
+      // publishes (round-4 finding #1) -- no separate link step.
+      await createTask.mutateAsync({
         title: newTitle.trim(),
         description: "",
         projectId,
         status: initialStatus,
         priority: "no-priority",
+        parentTaskId: taskId,
       });
 
-      await createRelation.mutateAsync({
-        sourceTaskId: taskId,
-        targetTaskId: newTask.id,
-        relationType: "subtask",
+      // The API no longer makes a separate task-relation.created call we
+      // can hook onSuccess for, so invalidate this task's relations here,
+      // the same keys useCreateTaskRelation's onSuccess used to cover.
+      queryClient.invalidateQueries({
+        queryKey: ["task-relations", taskId],
+        refetchType: "all",
+      });
+      queryClient.invalidateQueries({
+        queryKey: ["task-relations", "project"],
       });
 
       setNewTitle("");

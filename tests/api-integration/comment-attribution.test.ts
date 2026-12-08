@@ -67,6 +67,11 @@ describe("external comment attribution", () => {
           title: "Task",
           status: "to-do",
           number: 1,
+          // This test is about the workspace:manage_settings gate on
+          // external attribution, not internal-task visibility; the API
+          // key below intentionally has no task:read_internal scope, so
+          // keep the task shared to avoid an incidental 404.
+          visibility: "shared",
         })
         .returning();
       mockAnonymousSession();

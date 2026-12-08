@@ -1,4 +1,5 @@
 import { z } from "../openapi";
+import { visibilitySchema } from "../visibility/visibility";
 
 export const projectParam = z.object({ id: z.string() });
 
@@ -16,6 +17,10 @@ export const createProjectBody = z.object({
   workspaceId: z.string(),
   icon: z.string(),
   slug: z.string(),
+  defaultTaskVisibility: visibilitySchema.optional().openapi({
+    description:
+      "Suggested visibility for new tasks created in this project. Defaults to 'internal'. Changing it from its current stored value requires task:read_internal.",
+  }),
 });
 
 export const updateProjectBody = z.object({
@@ -25,6 +30,10 @@ export const updateProjectBody = z.object({
   description: z.string(),
   isPublic: z.boolean(),
   includeSubtasks: z.boolean().optional(),
+  defaultTaskVisibility: visibilitySchema.optional().openapi({
+    description:
+      "Suggested visibility for new tasks created in this project. Changing it from its current stored value requires task:read_internal.",
+  }),
 });
 
 export const reorderProjectsBody = z.object({

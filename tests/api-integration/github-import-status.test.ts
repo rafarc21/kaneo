@@ -100,6 +100,34 @@ async function setup() {
 async function storedTask() {
   return db.query.taskTable.findFirst();
 }
+// Imported tasks default to visibility "internal" (DB column default, a
+// deliberate Global Constraint — see docs/plans/2026-12-07-p2-hidden-items.md).
+// canSyncTask() treats an internal task as not syncable, so (a) reimport
+// continuation (updating an already-imported task) is blocked until a staff
+// member marks it "shared", and (b) the first import already paused the
+// link's outgoing sync (same canSyncTask gate, flagged via
+// externalLinkTable.metadata.syncFilterPaused) because the task was internal
+// at that time. Flip both — visibility and the link's pause flag, the way a
+// staff member marking the task shared and resuming sync would — to exercise
+// the reimport-continuation mapping these tests are actually about.
+async function markSharedAndResumeSync(integrationId: string) {
+  await db
+    .update(schema.taskTable)
+    .set({ visibility: "shared" })
+    .where(eq(schema.taskTable.visibility, "internal"));
+  const links = await db.query.externalLinkTable.findMany({
+    where: eq(schema.externalLinkTable.integrationId, integrationId),
+  });
+  for (const link of links) {
+    const metadata = JSON.parse(link.metadata ?? "{}");
+    await db
+      .update(schema.externalLinkTable)
+      .set({
+        metadata: JSON.stringify({ ...metadata, syncFilterPaused: false }),
+      })
+      .where(eq(schema.externalLinkTable.id, link.id));
+  }
+}
 
 describe("GitHub import project workflow validation", () => {
   it("maps arbitrary external statuses to a real local column for new tasks", async () => {
@@ -113,9 +141,10 @@ describe("GitHub import project workflow validation", () => {
   });
 
   it("preserves an existing valid status when reimport has an unknown label", async () => {
-    const { project, columns } = await setup();
+    const { project, columns, integration } = await setup();
     m.labels = ["status:in-progress"];
     await importIssues(project.id);
+    await markSharedAndResumeSync(integration!.id);
     m.labels = ["status:hidden"];
     expect(await importIssues(project.id)).toMatchObject({ updated: 1 });
     expect(await storedTask()).toMatchObject({
@@ -125,7 +154,7 @@ describe("GitHub import project workflow validation", () => {
   });
 
   it("uses custom columns belonging to the imported project and updates columnId together", async () => {
-    const { project, columns } = await setup();
+    const { project, columns, integration } = await setup();
     await db
       .update(schema.columnTable)
       .set({ slug: "ready", name: "Ready" })
@@ -136,6 +165,7 @@ describe("GitHub import project workflow validation", () => {
       status: "ready",
       columnId: columns.todo.id,
     });
+    await markSharedAndResumeSync(integration!.id);
     m.labels = ["status:in-review"];
     await importIssues(project.id);
     expect(await storedTask()).toMatchObject({
@@ -147,8 +177,9 @@ describe("GitHub import project workflow validation", () => {
   it.each(["planned", "archived"])(
     "allows virtual status %s and clears the old column",
     async (status) => {
-      const { project } = await setup();
+      const { project, integration } = await setup();
       await importIssues(project.id);
+      await markSharedAndResumeSync(integration!.id);
       m.labels = [`status:${status}`];
       await importIssues(project.id);
       expect(await storedTask()).toMatchObject({ status, columnId: null });
@@ -156,7 +187,7 @@ describe("GitHub import project workflow validation", () => {
   );
 
   it("uses planned without workflow columns and repairs an invalid legacy status on reimport", async () => {
-    const { project } = await setup();
+    const { project, integration } = await setup();
     await db
       .delete(schema.columnTable)
       .where(eq(schema.columnTable.projectId, project.id));
@@ -171,6 +202,7 @@ describe("GitHub import project workflow validation", () => {
       .update(schema.taskTable)
       .set({ status: "hidden" })
       .where(eq(schema.taskTable.id, task.id));
+    await markSharedAndResumeSync(integration!.id);
     m.labels = ["status:hidden"];
     await importIssues(project.id);
     expect(await storedTask()).toMatchObject({

@@ -34,6 +34,10 @@ async function fixture(description: string | null, isPublic = false) {
       status: "to-do",
       priority: "low",
       number: 1,
+      // This file tests description paging, not visibility; keep the
+      // fixture task reachable through the public routes like before the
+      // visibility feature existed.
+      visibility: "shared",
     })
     .returning();
   mockAuthenticatedSession(member.user);
@@ -52,6 +56,7 @@ describe("large task descriptions", () => {
         number: 2,
         status: "to-do",
         description: "a".repeat(BOARD_DESCRIPTION_MAX_BYTES),
+        visibility: "shared",
       })
       .returning();
     for (const prefix of ["task/tasks", "public-project"]) {

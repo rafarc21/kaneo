@@ -1,4 +1,5 @@
 import { nullableResponseTimestamp, responseTimestamp, z } from "../openapi";
+import { visibilitySchema } from "../visibility/visibility";
 import { taskRecurrenceSchema } from "./recurrence/schema";
 
 const priorityDescription = "One of: no-priority, low, medium, high, urgent.";
@@ -34,6 +35,7 @@ export const taskSchema = z
     customFields: z
       .array(z.object({ fieldId: z.string(), value: z.string() }))
       .optional(),
+    visibility: visibilitySchema,
   })
   .openapi("Task");
 
@@ -129,6 +131,7 @@ export const boardTaskSchema = z
       }),
     labels: z.array(taskLabelSchema),
     externalLinks: z.array(taskExternalLinkSchema),
+    visibility: visibilitySchema,
   })
   .openapi("BoardTask");
 
@@ -159,6 +162,10 @@ export const boardSchema = z
         }),
         isPublic: z.boolean().nullable(),
         includeSubtasks: z.boolean().optional(),
+        defaultTaskVisibility: visibilitySchema.optional().openapi({
+          description:
+            "Suggested visibility for new tasks created in this project.",
+        }),
         workspaceId: z.string(),
         backgroundVersion: z.string().nullable(),
         columns: z.array(boardColumnSchema),
@@ -191,6 +198,17 @@ export const boardSchema = z
       .openapi("BoardPagination"),
   })
   .openapi("BoardResponse");
+
+export const taskVisibilityResultSchema = z
+  .object({
+    id: z.string(),
+    visibility: visibilitySchema,
+    cascadedTaskIds: z.array(z.string()).openapi({
+      description:
+        "Subtask descendants whose visibility actually changed to internal as a result of this call.",
+    }),
+  })
+  .openapi("TaskVisibilityResult");
 
 export const bulkResultSchema = z
   .object({ success: z.boolean(), updatedCount: z.number() })

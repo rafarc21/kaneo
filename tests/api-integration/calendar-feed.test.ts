@@ -79,23 +79,32 @@ describe("API integration: calendar feeds", () => {
             projectId: project.id,
             number: 1,
             dueDate: new Date(),
+            visibility: "shared",
           },
           {
             title: "Scheduled unlabeled",
             projectId: project.id,
             number: 2,
             startDate: new Date(),
+            visibility: "shared",
           },
-          { title: "Unscheduled", projectId: project.id, number: 3 },
+          {
+            title: "Unscheduled",
+            projectId: project.id,
+            number: 3,
+            visibility: "shared",
+          },
           {
             title: "Other project",
             projectId: otherProject.id,
             dueDate: new Date(),
+            visibility: "shared",
           },
           {
             title: "Foreign workspace",
             projectId: foreignProject.id,
             dueDate: new Date(),
+            visibility: "shared",
           },
         ])
         .returning();
@@ -149,31 +158,41 @@ describe("API integration: calendar feeds", () => {
           number: 1,
           startDate: new Date("2026-09-22T22:00:00Z"),
           dueDate: new Date("2026-09-24T22:00:00Z"),
+          visibility: "shared",
         },
         {
           title: "Only maintenance",
           projectId: project.id,
           number: 2,
           dueDate: new Date("2026-09-25T22:00:00Z"),
+          visibility: "shared",
         },
         {
           title: "Start only",
           projectId: project.id,
           number: 3,
           startDate: new Date("2026-09-27T22:00:00Z"),
+          visibility: "shared",
         },
-        { title: "Unscheduled", projectId: project.id, number: 4 },
+        {
+          title: "Unscheduled",
+          projectId: project.id,
+          number: 4,
+          visibility: "shared",
+        },
         {
           title: "No matching label",
           projectId: project.id,
           number: 5,
           dueDate: new Date(),
+          visibility: "shared",
         },
         {
           title: "Another project",
           projectId: otherProject.id,
           number: 1,
           dueDate: new Date(),
+          visibility: "shared",
         },
       ])
       .returning();
@@ -252,6 +271,7 @@ describe("API integration: calendar feeds", () => {
             projectId: project.id,
             number: i + 1,
             dueDate: new Date("2026-09-23T00:00:00Z"),
+            visibility: "shared" as const,
           })),
         )
         .returning();
@@ -294,6 +314,7 @@ describe("API integration: calendar feeds", () => {
         title: "Release task",
         projectId: project.id,
         dueDate: new Date(),
+        visibility: "shared",
       })
       .returning();
     await db.insert(schema.labelTable).values({
@@ -329,12 +350,14 @@ describe("API integration: calendar feeds", () => {
             projectId: project.id,
             number: 1,
             dueDate: new Date(),
+            visibility: "shared",
           },
           {
             title: "Remaining assignment",
             projectId: project.id,
             number: 2,
             dueDate: new Date(),
+            visibility: "shared",
           },
         ])
         .returning();

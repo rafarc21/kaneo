@@ -23,7 +23,14 @@ async function fixture(
   });
   const [task] = await db
     .insert(schema.taskTable)
-    .values({ projectId: project.id, title: "Private task" })
+    // This suite is about task:read/workspace:read grants gating
+    // notification mutation, not visibility; keep the task reachable by a
+    // task:read-only caller like before the visibility feature existed.
+    .values({
+      projectId: project.id,
+      title: "Private task",
+      visibility: "shared",
+    })
     .returning();
   const other = await createWorkspaceMember();
   const notifications = await db

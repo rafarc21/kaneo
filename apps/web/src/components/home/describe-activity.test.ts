@@ -11,6 +11,7 @@ function activity(overrides: Partial<WorkspaceActivity>): WorkspaceActivity {
     type: "comment",
     createdAt: "2026-10-02T10:00:00.000Z",
     eventData: null,
+    visibility: null,
     excerpt: null,
     userId: "user-1",
     userName: "Mira",

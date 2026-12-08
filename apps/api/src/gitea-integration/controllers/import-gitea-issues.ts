@@ -439,6 +439,9 @@ async function importCommentsForTask(
         taskId,
         type: "comment",
         content: comment.body,
+        // Imported comments default internal until a staff member reviews
+        // and flips them, per the plan's global constraints.
+        visibility: "internal",
         externalUserName: username || "Unknown",
         externalUserAvatar: comment.user?.avatar_url ?? null,
         externalSource: "gitea",

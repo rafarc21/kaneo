@@ -2,6 +2,7 @@ import { and, eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { projectTable } from "../../database/schema";
+import type { Visibility } from "../../visibility/visibility";
 import {
   findProjectKeyConflict,
   isSameProjectKey,
@@ -18,6 +19,7 @@ async function updateProject(
   workspaceId: string,
   canShare: boolean,
   includeSubtasks?: boolean,
+  defaultTaskVisibility?: Visibility,
 ) {
   return db.transaction(async (tx) => {
     await tx.execute(
@@ -66,6 +68,9 @@ async function updateProject(
         description,
         isPublic,
         ...(includeSubtasks === undefined ? {} : { includeSubtasks }),
+        ...(defaultTaskVisibility === undefined
+          ? {}
+          : { defaultTaskVisibility }),
       })
       .where(eq(projectTable.id, id))
       .returning();

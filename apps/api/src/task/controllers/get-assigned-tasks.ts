@@ -17,6 +17,11 @@ import {
   taskTable,
 } from "../../database/schema";
 import { projectAccessCondition } from "../../project-access/project-access-condition";
+import {
+  SHARED_ONLY,
+  type VisibilityAccess,
+} from "../../visibility/visibility-access";
+import { visibleTaskCondition } from "../../visibility/visible-task-condition";
 import { taskIsCompleted } from "../task-is-completed";
 
 // Home and My tasks render this list whole, so it stays one bounded page.
@@ -34,6 +39,9 @@ async function getAssignedTasks(
   workspaceId: string,
   userId: string,
   countOnly = false,
+  // Fail closed: a caller that forgets to resolve the request's visibility
+  // access never sees an internal task assigned to them.
+  access: VisibilityAccess = SHARED_ONLY,
 ) {
   const openAndMine = and(
     eq(projectTable.workspaceId, workspaceId),
@@ -46,6 +54,7 @@ async function getAssignedTasks(
         and ${columnTable.projectId} = ${taskTable.projectId}
     ), ${taskIsCompleted})`,
     projectAccessCondition(userId, projectTable.id),
+    visibleTaskCondition(access),
   );
 
   const totalsQuery = db

@@ -1,4 +1,5 @@
 import db from "../../database";
+import type { Visibility } from "../../visibility/visibility";
 import { insertProject } from "./insert-project";
 
 async function createProject(
@@ -7,9 +8,17 @@ async function createProject(
   icon: string,
   slug: string,
   userId: string,
+  defaultTaskVisibility?: Visibility,
 ) {
   return db.transaction((tx) =>
-    insertProject(tx, { workspaceId, name, icon, slug, userId }),
+    insertProject(tx, {
+      workspaceId,
+      name,
+      icon,
+      slug,
+      userId,
+      defaultTaskVisibility,
+    }),
   );
 }
 

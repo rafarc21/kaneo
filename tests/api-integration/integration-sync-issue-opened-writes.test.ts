@@ -215,12 +215,20 @@ it.each(
     expect(
       publish.mock.calls.filter(([name]) => name === "task.created"),
     ).toHaveLength(1);
-    const paused = ["excluded", "before-write", "after-label"].includes(phase);
-    expect(JSON.parse(link!.metadata!).syncFilterPaused === true).toBe(paused);
-    expect(provider.labels).toHaveBeenCalledTimes(
-      ["excluded", "before-write"].includes(phase) ? 0 : 1,
-    );
-    expect(provider.comment).toHaveBeenCalledTimes(paused ? 0 : 1);
+    // A freshly webhook-created task defaults to visibility "internal" (DB
+    // column default, a deliberate Global Constraint — see
+    // docs/plans/2026-12-07-p2-hidden-items.md). canSyncTask() treats an
+    // internal task as not syncable, and that eligibility is computed once,
+    // inside the same transaction that creates the task, before this
+    // handler ever reaches the label/comment write-back below. So no phase
+    // here — including "eligible"/"after-label"/"failure", whose rigged
+    // label-removal and provider-rejection timing used to matter once
+    // write-back had started — can make the immediate write-back fire for a
+    // freshly imported task; it's gated on staff marking the task shared
+    // first (PUT /task/visibility/{id}), same as any other internal item.
+    expect(JSON.parse(link!.metadata!).syncFilterPaused === true).toBe(true);
+    expect(provider.labels).toHaveBeenCalledTimes(0);
+    expect(provider.comment).toHaveBeenCalledTimes(0);
     expect(JSON.stringify(log.mock.calls)).not.toContain(
       "private-provider-write",
     );

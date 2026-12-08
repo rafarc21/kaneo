@@ -4,6 +4,7 @@ import {
   CalendarIcon,
   CircleAlert,
   Check,
+  EyeOffIcon,
   FolderKanban,
   Plus,
   Search,
@@ -80,6 +81,7 @@ import { stripLineBreaks } from "@/lib/strip-line-breaks";
 import { useQueryClient } from "@tanstack/react-query";
 import type { ProjectWithTasks } from "@/types/project";
 import type Task from "@/types/task";
+import type { Visibility } from "@/types/task";
 import type { TaskRecurrence } from "@/types/task/recurrence";
 import { getInitialTaskColumn } from "./initial-task-column";
 
@@ -233,9 +235,15 @@ function CreateTaskModalContent({
   const { data: workspaceLabels = [] } = useGetLabelsByWorkspace(
     workspace?.id || "",
   );
-  const { canCreateTasks, canCreateLabels } = useWorkspacePermission();
+  const {
+    canCreateTasks,
+    canCreateLabels,
+    canReadInternalTasks,
+    isCheckingPermissions,
+  } = useWorkspacePermission();
   const canCreateTaskCapability = canCreateTasks();
   const canCreateLabelCapability = canCreateLabels();
+  const showVisibilityChip = !isCheckingPermissions && canReadInternalTasks();
 
   const [title, setTitle] = useState("");
   const titleRef = useAutoGrowTextarea(title);
@@ -245,6 +253,9 @@ function CreateTaskModalContent({
   const [startDate, setStartDate] = useState<Date | undefined>(undefined);
   const [dueDate, setDueDate] = useState<Date | undefined>(undefined);
   const [recurrence, setRecurrence] = useState<TaskRecurrence | null>(null);
+  const [visibility, setVisibility] = useState<Visibility | undefined>(
+    undefined,
+  );
   const [startDateOpen, setStartDateOpen] = useState(false);
   const [dueDateOpen, setDueDateOpen] = useState(false);
   const [projectOpen, setProjectOpen] = useState(false);
@@ -313,6 +324,8 @@ function CreateTaskModalContent({
   const initialColumn = getInitialTaskColumn(projectColumns, status);
   const taskStatus = status ?? initialColumn?.slug ?? "planned";
   const canSetRecurrence = !initialColumn?.isFinal;
+  const resolvedVisibility: Visibility =
+    visibility ?? resolvedProject?.defaultTaskVisibility ?? "shared";
   useEffect(() => {
     if (!canSetRecurrence) setRecurrence(null);
   }, [canSetRecurrence]);
@@ -412,6 +425,7 @@ function CreateTaskModalContent({
     startDate ||
     dueDate ||
     recurrence ||
+    visibility !== undefined ||
     selectedProjectId ||
     labels.length > 0 ||
     stagedAssetsRef.current.length > 0 ||
@@ -575,6 +589,7 @@ function CreateTaskModalContent({
           dueDate: dueDate ? dueDate.toISOString() : undefined,
           recurrence: canSetRecurrence ? (recurrence ?? undefined) : undefined,
           status: submitStatus,
+          visibility: resolvedVisibility,
           draftAssetIds: stagedAssetsRef.current.filter((id) =>
             description.includes(`/asset/${id}`),
           ),
@@ -621,6 +636,7 @@ function CreateTaskModalContent({
         setStartDate(undefined);
         setDueDate(undefined);
         setRecurrence(null);
+        setVisibility(undefined);
         setLabels([]);
         setLabelsStep("select");
         setSearchValue("");
@@ -1267,6 +1283,25 @@ function CreateTaskModalContent({
                   )}
                 </PopoverContent>
               </Popover>
+              {showVisibilityChip && (
+                <button
+                  type="button"
+                  onClick={() =>
+                    setVisibility(
+                      resolvedVisibility === "internal" ? "shared" : "internal",
+                    )
+                  }
+                  className={cn(
+                    "flex items-center gap-1.5 px-2.5 py-1.5 text-xs font-medium rounded-md transition-colors border border-border hover:bg-accent/50",
+                    resolvedVisibility === "internal"
+                      ? "bg-accent/30 text-foreground"
+                      : "text-muted-foreground",
+                  )}
+                >
+                  <EyeOffIcon className="w-3.5 h-3.5" />
+                  <span>{t(`tasks:visibility.${resolvedVisibility}`)}</span>
+                </button>
+              )}
               {customFields.length > 0 && (
                 <div className="flex w-full flex-wrap items-center gap-2">
                   {customFields.map((field) => (

@@ -10,6 +10,14 @@ import {
 } from "../../database/schema";
 import { canAccessProject } from "../../project-access/can-access-project";
 import { projectAccessCondition } from "../../project-access/project-access-condition";
+import type { PermissionMap } from "../../utils/role-permissions";
+import { workspacePermissionGrants } from "../../utils/workspace-permission-grants";
+import {
+  COMMENT_READ_INTERNAL,
+  TASK_READ_INTERNAL,
+} from "../../visibility/read-internal-permissions";
+import { visibleActivityInWorkspacesCondition } from "../../visibility/visible-activity-condition";
+import { visibleTaskInWorkspacesCondition } from "../../visibility/visible-task-condition";
 import { escapeLikePattern } from "../like-pattern";
 import { TASK_SHORT_ID_PATTERN } from "../task-short-id";
 
@@ -27,6 +35,7 @@ type SearchParams = {
   workspaceId?: string;
   projectId?: string;
   limit?: number;
+  apiKeyPermissions?: PermissionMap | null;
 };
 
 type SearchResult = {
@@ -111,6 +120,7 @@ async function globalSearch(params: SearchParams): Promise<{
     workspaceId,
     projectId,
     limit = 20,
+    apiKeyPermissions,
   } = params;
 
   let resolvedUserId = userId;
@@ -145,6 +155,29 @@ async function globalSearch(params: SearchParams): Promise<{
   ) {
     return { results: [], totalCount: 0, searchQuery: query };
   }
+
+  // Search can span every workspace the caller belongs to (when `workspaceId`
+  // is omitted), and a grant in one workspace never implies the same grant in
+  // another, so resolve read_internal per workspace rather than as one flag.
+  const searchWorkspaceIds = workspaceId
+    ? [workspaceId]
+    : accessibleWorkspaceIds;
+  const grants = await workspacePermissionGrants(resolvedUserId, {
+    apiKeyPermissions,
+    workspaceIds: searchWorkspaceIds,
+  });
+  // `grants.allows()` already fails closed on a scoped API key's own
+  // permissions before falling back to the instance-admin/role grant, so
+  // filtering through it (rather than short-circuiting on
+  // `grants.isInstanceAdmin`) is what keeps a key missing read_internal from
+  // surfacing internal tasks/comments for a request authenticated by an
+  // owner or instance-admin's key.
+  const readInternalTaskWorkspaceIds = searchWorkspaceIds.filter((id) =>
+    grants.allows(id, TASK_READ_INTERNAL),
+  );
+  const readInternalCommentWorkspaceIds = searchWorkspaceIds.filter((id) =>
+    grants.allows(id, COMMENT_READ_INTERNAL),
+  );
 
   const results: SearchResult[] = [];
   const searchPattern = `%${query.toLowerCase()}%`;
@@ -210,6 +243,10 @@ async function globalSearch(params: SearchParams): Promise<{
             // keeps the case-insensitive comparison and drops the wildcards.
             ilike(projectTable.slug, escapeLikePattern(slug)),
             eq(taskTable.number, taskNumber),
+            visibleTaskInWorkspacesCondition(
+              readInternalTaskWorkspaceIds,
+              projectTable.workspaceId,
+            ),
           ),
         )
         .limit(1);
@@ -275,6 +312,10 @@ async function globalSearch(params: SearchParams): Promise<{
           or(
             ilike(taskTable.title, searchPattern),
             ilike(taskTable.description, searchPattern),
+          ),
+          visibleTaskInWorkspacesCondition(
+            readInternalTaskWorkspaceIds,
+            projectTable.workspaceId,
           ),
         ),
       )
@@ -448,6 +489,21 @@ async function globalSearch(params: SearchParams): Promise<{
             ilike(taskTable.title, searchPattern),
           ),
           type === "comments" ? eq(activityTable.type, "comment") : undefined,
+          visibleActivityInWorkspacesCondition(
+            readInternalCommentWorkspaceIds,
+            projectTable.workspaceId,
+          ),
+          // `visibleActivityInWorkspacesCondition` only gates comment rows;
+          // `activityTable.visibility` is NULL for every non-comment event
+          // (created, status_changed, etc.), so it always passes that check.
+          // Also gate on the owning task's own visibility, same as the fix
+          // applied to the workspace activity feed, or a non-comment event on
+          // an internal task leaks that task's title here.
+          visibleTaskInWorkspacesCondition(
+            readInternalTaskWorkspaceIds,
+            projectTable.workspaceId,
+            taskTable.visibility,
+          ),
         ),
       )
       .orderBy(desc(activityRelevanceScore), desc(activityTable.createdAt))

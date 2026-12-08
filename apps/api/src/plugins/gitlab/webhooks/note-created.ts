@@ -81,6 +81,10 @@ export async function handleGitlabNoteCreated(
             taskId: externalLink.taskId,
             type: "comment",
             content: note.note,
+            // Inbound webhook comments default internal until a staff
+            // member reviews and flips them, per the plan's global
+            // constraints.
+            visibility: "internal",
             externalUserName: username || "Unknown",
             externalUserAvatar: payload.user?.avatar_url ?? null,
             externalSource: "gitlab",

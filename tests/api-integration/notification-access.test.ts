@@ -72,6 +72,7 @@ async function fixture() {
       columnId: columns.todo.id,
       title: "Private task",
       userId: member.user.id,
+      visibility: "shared",
     })
     .returning();
   return { actor, outsider, member, project, task };
@@ -93,7 +94,7 @@ describe("notification recipient boundaries", () => {
       .map((id) => `<kaneo-mention id="${id}">name</kaneo-mention>`)
       .join(" ");
     await expect(
-      createComment(task.id, actor.user.id, content),
+      createComment(task.id, actor.user.id, content, { visibility: "shared" }),
     ).resolves.toHaveProperty("content", content);
     const notifications = await db.select().from(schema.notificationTable);
     expect(notifications.map((n) => n.userId)).toEqual([member.user.id]);
@@ -131,7 +132,9 @@ describe("notification recipient boundaries", () => {
       .update(schema.taskTable)
       .set({ dueDate: new Date(Date.now() - DUE_DATE_DURATION_MS - 60_000) })
       .where(eq(schema.taskTable.id, task.id));
-    await createComment(task.id, actor.user.id, "Private comment");
+    await createComment(task.id, actor.user.id, "Private comment", {
+      visibility: "shared",
+    });
     await checkDueDateReminders();
     expect(await db.select().from(schema.notificationTable)).toEqual([]);
     expect(await db.select().from(taskReminderSentTable)).toEqual([]);

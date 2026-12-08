@@ -206,6 +206,10 @@ export async function getCalendarFeed(token: string) {
               eq(taskTable.projectId, project.id),
               after ? gt(taskTable.id, after) : undefined,
               or(isNotNull(taskTable.startDate), isNotNull(taskTable.dueDate)),
+              // Feed tokens are anonymous by nature -- no viewer identity to
+              // check read_internal against -- so this is hard shared-only,
+              // same as a public project link, with no exceptions.
+              eq(taskTable.visibility, "shared"),
               feed.labelIds.length
                 ? exists(
                     tx

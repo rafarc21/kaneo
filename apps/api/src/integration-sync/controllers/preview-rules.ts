@@ -5,6 +5,11 @@ import { externalLinkTable, taskTable } from "../../database/schema";
 import type { IntegrationDatabase } from "../../plugins/github/services/integration-task-scope";
 import { outgoingPredicate } from "../../plugins/sync/task-predicate";
 import { readSyncRules, type SyncRules } from "../../plugins/sync/rules";
+import {
+  FULL_VISIBILITY,
+  type VisibilityAccess,
+} from "../../visibility/visibility-access";
+import { visibleTaskCondition } from "../../visibility/visible-task-condition";
 import type { getSyncIntegration } from "./get-integration";
 
 export async function previewSyncRules(
@@ -12,6 +17,11 @@ export async function previewSyncRules(
   rules: SyncRules,
   database: IntegrationDatabase = db,
   after?: string,
+  // Only the HTTP routes resolve a real caller's visibility access and pass
+  // it through; every other caller (scripts, internal sync writes, tests
+  // that call this directly) is trusted code -- same default convention as
+  // `getTasks`'s `access` option.
+  access: VisibilityAccess = FULL_VISIBILITY,
 ) {
   const proposed = await outgoingPredicate(
     integration.project.workspaceId,
@@ -46,7 +56,12 @@ export async function previewSyncRules(
           eq(externalLinkTable.resourceType, "issue"),
         ),
       )
-      .where(eq(taskTable.projectId, integration.projectId))
+      .where(
+        and(
+          eq(taskTable.projectId, integration.projectId),
+          visibleTaskCondition(access),
+        ),
+      )
       .orderBy(asc(taskTable.id), desc(paused), asc(externalLinkTable.id)),
   );
   const [impact] = await database

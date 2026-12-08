@@ -8,6 +8,7 @@ import {
   errorResponse,
   jsonResponse,
 } from "../openapi";
+import { TASK_READ_INTERNAL } from "../visibility/read-internal-permissions";
 import clearNotifications from "./controllers/clear-notifications";
 import createNotification from "./controllers/create-notification";
 import deleteNotification from "./controllers/delete-notification";
@@ -402,6 +403,10 @@ subscribeToEvent<{
       },
       resourceId: data.taskId,
       resourceType: "task",
+      // Time entries are never client-visible, regardless of the task's
+      // own visibility (consistent with the task:read_internal gate on the
+      // time-entry routes themselves).
+      extraRequired: TASK_READ_INTERNAL,
     });
   }
 });

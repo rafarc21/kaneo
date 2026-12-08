@@ -27,12 +27,14 @@ const getTaskTimeEntriesRoute = createRoute({
   description: "Get every time entry logged against a task.",
   middleware: [
     workspaceAccess.fromTaskId(),
-    requireWorkspacePermission({ task: ["read"] }),
+    requireWorkspacePermission({ task: ["read", "read_internal"] }),
   ] as const,
   request: { params: taskIdParam },
   responses: {
     200: jsonResponse("List of time entries for the task", timeEntryListSchema),
-    403: errorResponse("No access to the project, or missing read permission"),
+    403: errorResponse(
+      "No access to the project, or missing task:read or task:read_internal permission",
+    ),
     404: errorResponse("Task not found"),
   },
 });
@@ -46,12 +48,14 @@ const getTimeEntryRoute = createRoute({
   description: "Get a single time entry by ID.",
   middleware: [
     workspaceAccess.fromTimeEntry(),
-    requireWorkspacePermission({ task: ["read"] }),
+    requireWorkspacePermission({ task: ["read", "read_internal"] }),
   ] as const,
   request: { params: timeEntryParam },
   responses: {
     200: jsonResponse("Time entry details", timeEntrySchema),
-    403: errorResponse("No access to the project, or missing read permission"),
+    403: errorResponse(
+      "No access to the project, or missing task:read or task:read_internal permission",
+    ),
     404: errorResponse("Time entry not found"),
   },
 });
@@ -66,7 +70,7 @@ const createTimeEntryRoute = createRoute({
     "Log time against a task. Omit endTime to start a running entry that can be closed later with an update.",
   middleware: [
     workspaceAccess.fromTaskId(),
-    requireWorkspacePermission({ task: ["update"] }),
+    requireWorkspacePermission({ task: ["update", "read_internal"] }),
   ] as const,
   request: {
     body: {
@@ -78,7 +82,7 @@ const createTimeEntryRoute = createRoute({
     200: jsonResponse("The created time entry", timeEntrySchema),
     400: errorResponse("Invalid body or timestamps"),
     403: errorResponse(
-      "No access to the project, or missing task:update permission",
+      "No access to the project, or missing task:update or task:read_internal permission",
     ),
     404: errorResponse("Task not found"),
   },
@@ -94,7 +98,7 @@ const updateTimeEntryRoute = createRoute({
     "Replace a time entry's start, end, and description. Setting endTime closes a running entry and fills in its duration.",
   middleware: [
     workspaceAccess.fromTimeEntry(),
-    requireWorkspacePermission({ task: ["update"] }),
+    requireWorkspacePermission({ task: ["update", "read_internal"] }),
   ] as const,
   request: {
     params: timeEntryParam,
@@ -107,7 +111,7 @@ const updateTimeEntryRoute = createRoute({
     200: jsonResponse("The updated time entry", timeEntrySchema),
     400: errorResponse("Invalid timestamps"),
     403: errorResponse(
-      "No access to the project, or missing task:update permission",
+      "No access to the project, or missing task:update or task:read_internal permission",
     ),
     404: errorResponse("Time entry not found"),
   },

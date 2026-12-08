@@ -9,7 +9,8 @@ import {
 export const statement = {
   ...defaultStatements,
   project: ["create", "read", "update", "delete", "share"],
-  task: ["create", "read", "update", "delete", "assign"],
+  task: ["create", "read", "update", "delete", "assign", "read_internal"],
+  comment: ["create", "read_internal"],
   label: ["create", "read", "update", "delete"],
   workspace: ["read", "update", "delete", "manage_settings"],
 } as const;
@@ -27,7 +28,8 @@ export const viewer = ac.newRole({
 export const member = ac.newRole({
   ...memberAc.statements,
   project: ["create", "read"],
-  task: ["create", "read", "update"],
+  task: ["create", "read", "update", "read_internal"],
+  comment: ["create", "read_internal"],
   label: ["create", "read", "update", "delete"],
   workspace: ["read"],
 });
@@ -35,7 +37,8 @@ export const member = ac.newRole({
 export const admin = ac.newRole({
   ...adminAc.statements,
   project: ["create", "read", "update", "delete", "share"],
-  task: ["create", "read", "update", "delete", "assign"],
+  task: ["create", "read", "update", "delete", "assign", "read_internal"],
+  comment: ["create", "read_internal"],
   label: ["create", "read", "update", "delete"],
   workspace: ["read", "update", "manage_settings"],
 });
@@ -43,7 +46,8 @@ export const admin = ac.newRole({
 export const owner = ac.newRole({
   ...ownerAc.statements,
   project: ["create", "read", "update", "delete", "share"],
-  task: ["create", "read", "update", "delete", "assign"],
+  task: ["create", "read", "update", "delete", "assign", "read_internal"],
+  comment: ["create", "read_internal"],
   label: ["create", "read", "update", "delete"],
   workspace: ["read", "update", "delete", "manage_settings"],
 });

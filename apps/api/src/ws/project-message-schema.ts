@@ -7,6 +7,17 @@ const projectMessageFields = {
   targetTaskId: v.optional(v.string()),
   linksChanged: v.optional(v.boolean()),
   taskTitleChanged: v.optional(v.boolean()),
+  // Current visibility of the task/comment this message describes, resolved
+  // at publish time. Absent means "not internal" (shared, or a message type
+  // that carries no task/comment of its own). The delivery loop uses these
+  // to suppress or rewrite the message per recipient -- see
+  // `messageForRecipient`.
+  taskVisibility: v.optional(v.picklist(["shared", "internal"])),
+  commentVisibility: v.optional(v.picklist(["shared", "internal"])),
+  // Set only when a task's visibility just flipped shared -> internal. Tells
+  // the per-recipient filter to rewrite this message into a TASK_DELETED for
+  // recipients who can no longer see the task, instead of only suppressing it.
+  becameInternal: v.optional(v.boolean()),
 };
 
 export const projectMessageSchema = v.union([
@@ -35,6 +46,10 @@ export const projectMessageSchema = v.union([
         status: v.optional(v.string()),
       }),
     ),
+    // Ids within `tasks` that are currently internal, resolved at publish
+    // time. The per-recipient filter strips these out for recipients
+    // lacking task:read_internal instead of hiding the whole reorder.
+    internalTaskIds: v.optional(v.array(v.string())),
   }),
 ]);
 

@@ -37,6 +37,7 @@ const optionalIsoDateTimeSchema = isoDateTimeSchema.optional();
 const nullableOptionalIsoDateTimeSchema = isoDateTimeSchema
   .nullable()
   .optional();
+const visibilitySchema = z.enum(["shared", "internal"]);
 const hexColorSchema = z
   .string()
   .regex(
@@ -309,6 +310,14 @@ export function registerTools(
         startDate: optionalIsoDateTimeSchema,
         dueDate: optionalIsoDateTimeSchema,
         userId: optionalNonEmptyString,
+        visibility: visibilitySchema
+          .optional()
+          .describe(
+            "Defaults to the project's default visibility. Setting 'internal' without task:read_internal is silently coerced to 'shared' by the API.",
+          ),
+        parentTaskId: optionalNonEmptyString.describe(
+          "Create this task as a subtask of an existing task, atomically, instead of calling create_task_relation afterward. If that parent is internal, the new subtask is created internal immediately, before it is ever visible outside the workspace.",
+        ),
       }),
     },
     async (args) => {
@@ -326,6 +335,12 @@ export function registerTools(
       }
       if (args.userId !== undefined) {
         body.userId = args.userId;
+      }
+      if (args.visibility !== undefined) {
+        body.visibility = args.visibility;
+      }
+      if (args.parentTaskId !== undefined) {
+        body.parentTaskId = args.parentTaskId;
       }
       return run(() =>
         client.json(`/api/task/${encodeURIComponent(args.projectId)}`, {
@@ -440,6 +455,25 @@ export function registerTools(
   );
 
   registerTool(
+    "set_task_visibility",
+    {
+      description:
+        "Mark a task shared or internal. Setting internal cascades to every subtask descendant. Setting shared is rejected while the task's parent is internal; flip the parent first. Requires task:read_internal.",
+      inputSchema: z.object({
+        taskId: nonEmptyString,
+        visibility: visibilitySchema,
+      }),
+    },
+    async (args) =>
+      run(() =>
+        client.json(`/api/task/visibility/${encodeURIComponent(args.taskId)}`, {
+          method: "PUT",
+          body: JSON.stringify({ visibility: args.visibility }),
+        }),
+      ),
+  );
+
+  registerTool(
     "list_task_comments",
     {
       ...readOnly,
@@ -461,15 +495,25 @@ export function registerTools(
       inputSchema: z.object({
         taskId: nonEmptyString,
         content: nonEmptyString,
+        visibility: visibilitySchema
+          .optional()
+          .describe(
+            "Defaults to 'internal' for callers with comment:read_internal, otherwise ignored and stored as 'shared'.",
+          ),
       }),
     },
-    async (args) =>
-      run(() =>
+    async (args) => {
+      const body: Record<string, string> = { content: args.content };
+      if (args.visibility !== undefined) {
+        body.visibility = args.visibility;
+      }
+      return run(() =>
         client.json(`/api/comment/${encodeURIComponent(args.taskId)}`, {
           method: "POST",
-          body: JSON.stringify({ content: args.content }),
+          body: JSON.stringify(body),
         }),
-      ),
+      );
+    },
   );
 
   registerTool(

@@ -24,7 +24,12 @@ import { assertProjectAccess } from "../../project-access/assert-project-access"
 
 type LabelRow = typeof labelTableType.$inferSelect;
 
-async function assignLabelToTask(id: string, taskId: string, userId: string) {
+async function assignLabelToTask(
+  id: string,
+  taskId: string,
+  userId: string,
+  canReadInternal: boolean,
+) {
   const label = await db.query.labelTable.findFirst({
     where: (label, { eq }) => eq(label.id, id),
   });
@@ -43,6 +48,7 @@ async function assignLabelToTask(id: string, taskId: string, userId: string) {
       id: taskTable.id,
       projectId: taskTable.projectId,
       workspaceId: projectTable.workspaceId,
+      visibility: taskTable.visibility,
     })
     .from(taskTable)
     .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
@@ -50,6 +56,16 @@ async function assignLabelToTask(id: string, taskId: string, userId: string) {
     .limit(1);
 
   if (!task) {
+    throw new HTTPException(404, {
+      message: "Task not found",
+    });
+  }
+
+  // A hidden task 404s the same as one that doesn't exist -- otherwise a
+  // caller without task:read_internal could attach a label to an internal
+  // task's id just by supplying it, without ever being told it exists any
+  // other way.
+  if (task.visibility === "internal" && !canReadInternal) {
     throw new HTTPException(404, {
       message: "Task not found",
     });

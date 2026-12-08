@@ -95,6 +95,18 @@ describe("workspace role permission editing", () => {
       }),
     );
   });
+  it("lists the comment resource and internal read labels", () => {
+    render(<PermissionList permissions={defaultRolePayloads.admin} readOnly />);
+    expect(screen.getByText("Comments")).toBeInTheDocument();
+    for (const label of [
+      "View internal tasks",
+      "Create comments",
+      "View internal comments",
+    ]) {
+      expect(screen.getByRole("switch", { name: label })).toBeChecked();
+    }
+  });
+
   it("also exposes unknown stored permission entries instead of silently retaining them", () => {
     render(
       <PermissionList

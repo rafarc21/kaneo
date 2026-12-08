@@ -11,6 +11,7 @@ import {
   apikeyTable,
   projectTable,
   sessionTable,
+  taskTable,
   userTable,
   workspaceUserTable,
 } from "../database/schema";
@@ -27,6 +28,7 @@ import {
   getRelationSourceProject,
   getSubtaskParentProjects,
 } from "../task/get-subtask-parent-projects";
+import type { Visibility } from "../visibility/visibility";
 import type {
   BroadcastAdapter,
   BroadcastMessage,
@@ -35,8 +37,26 @@ import type {
   UserBroadcastMessage,
 } from "./broadcast-adapter";
 import { InMemoryBroadcastAdapter } from "./in-memory-broadcast-adapter";
+import { messageForRecipient } from "./message-for-recipient";
 import { RedisBroadcastAdapter } from "./redis-broadcast-adapter";
 import { getProjectReadAccess } from "./project-read-access";
+
+// Current visibility of a task, resolved fresh for every broadcast so the
+// message carries the truth at publish time regardless of what the
+// triggering event's payload happened to include. Undefined (task missing,
+// e.g. already deleted) is treated as "not internal" -- there is no content
+// left to leak.
+async function currentTaskVisibility(
+  taskId: string,
+): Promise<Visibility | undefined> {
+  if (!taskId) return undefined;
+  const [task] = await db
+    .select({ visibility: taskTable.visibility })
+    .from(taskTable)
+    .where(eq(taskTable.id, taskId))
+    .limit(1);
+  return task?.visibility;
+}
 
 const INSTANCE_ID = randomUUID();
 let revocationDelivery: ReturnType<typeof createRevocationDelivery> | undefined;
@@ -706,6 +726,9 @@ const authorizationLookups = new Map<
     restricted: Set<string>;
     readers: Set<string>;
     apiKeys: Map<string, string>;
+    internalTaskReaders: Set<string>;
+    internalCommentReaders: Set<string>;
+    apiKeyInternalAccess: Map<string, { tasks: boolean; comments: boolean }>;
   } | null>
 >();
 function currentBroadcastAccess(
@@ -740,6 +763,12 @@ function currentBroadcastAccess(
       let restricted = new Set<string>();
       let readers = new Set<string>();
       let apiKeys = new Map<string, string>();
+      let internalTaskReaders = new Set<string>();
+      let internalCommentReaders = new Set<string>();
+      let apiKeyInternalAccess = new Map<
+        string,
+        { tasks: boolean; comments: boolean }
+      >();
       // An archived workspace has no readers: leaving `members` empty closes
       // any socket a missed revocation left open.
       if (workspaceId && !archived) {
@@ -763,11 +792,13 @@ function currentBroadcastAccess(
           restricted = new Set(
             userIds.filter((userId) => !permitted.has(userId)),
           );
-          ({ readers, apiKeys } = await getProjectReadAccess(
-            workspaceId,
-            recipients,
-            rows,
-          ));
+          ({
+            readers,
+            apiKeys,
+            internalTaskReaders,
+            internalCommentReaders,
+            apiKeyInternalAccess,
+          } = await getProjectReadAccess(workspaceId, recipients, rows));
           const nonmembers = userIds.filter((userId) => !members.has(userId));
           if (nonmembers.length > 0) {
             const admins = await db
@@ -786,7 +817,17 @@ function currentBroadcastAccess(
           return null;
         }
       }
-      return { workspaceId, archived, members, restricted, readers, apiKeys };
+      return {
+        workspaceId,
+        archived,
+        members,
+        restricted,
+        readers,
+        apiKeys,
+        internalTaskReaders,
+        internalCommentReaders,
+        apiKeyInternalAccess,
+      };
     })().finally(() => authorizationLookups.delete(key));
     authorizationLookups.set(key, pending);
   }
@@ -812,9 +853,26 @@ async function deliverToLocalConnections(
     authorizationBatch,
   );
   if (!access) return;
-  const { workspaceId, archived, members, restricted, readers, apiKeys } =
-    access;
-  const payload = JSON.stringify(message);
+  const {
+    workspaceId,
+    archived,
+    members,
+    restricted,
+    readers,
+    apiKeys,
+    internalTaskReaders,
+    internalCommentReaders,
+    apiKeyInternalAccess,
+  } = access;
+  // Most broadcasts carry no visibility fields at all, so most flushes can
+  // still share one stringified payload; only messages that need per-
+  // recipient filtering pay for a `messageForRecipient` call and their own
+  // `JSON.stringify` per socket.
+  const needsFiltering =
+    message.taskVisibility !== undefined ||
+    message.commentVisibility !== undefined ||
+    (message.type === "TASKS_REORDERED" && !!message.internalTaskIds?.length);
+  const payload = needsFiltering ? null : JSON.stringify(message);
   for (const conn of recipients) {
     // A move may have closed these connections while the lookup was in flight.
     if (!projectConnections.get(projectId)?.has(conn)) continue;
@@ -841,8 +899,28 @@ async function deliverToLocalConnections(
       continue;
     }
     if (excludeInitiatorId && conn.initiatorId === excludeInitiatorId) continue;
+    let toSend = payload;
+    if (toSend === null) {
+      // A connection scoped by an API key must never see more than its own
+      // key's grants, even when the underlying user's role would otherwise
+      // qualify (e.g. an owner connected through a key missing
+      // `read_internal`). Cookie/session connections have no key to cap them.
+      const keyScope = conn.apiKeyId
+        ? apiKeyInternalAccess.get(conn.apiKeyId)
+        : undefined;
+      const filtered = messageForRecipient(message, {
+        tasks:
+          internalTaskReaders.has(conn.userId) &&
+          (!conn.apiKeyId || keyScope?.tasks === true),
+        comments:
+          internalCommentReaders.has(conn.userId) &&
+          (!conn.apiKeyId || keyScope?.comments === true),
+      });
+      if (!filtered) continue;
+      toSend = JSON.stringify(filtered);
+    }
     try {
-      conn.ws.send(payload);
+      conn.ws.send(toSend);
     } catch {
       removeConnection(projectId, conn);
     }
@@ -904,6 +982,10 @@ export function broadcastToProject(
       ...message,
       ...(previous?.message.linksChanged ? { linksChanged: true } : {}),
       ...(previous?.message.taskTitleChanged ? { taskTitleChanged: true } : {}),
+      // A later same-key message (e.g. an unrelated title edit) must not
+      // overwrite and drop the becameInternal deletion signal an earlier
+      // queued visibility-change message already carried.
+      ...(previous?.message.becameInternal ? { becameInternal: true } : {}),
     },
     excludeInitiatorId,
   });
@@ -978,6 +1060,10 @@ type TaskEvent = {
   taskId: string;
   sourceTaskId: string | undefined;
   targetTaskId: string | undefined;
+  // Only comment.created/updated/deleted events carry this (spread from the
+  // activity row); other task events resolve their own taskVisibility
+  // straight from the database instead.
+  visibility?: Visibility;
 };
 
 // Include the initiating window: its local mutation refreshes the child project,
@@ -1041,14 +1127,29 @@ subscribeToEvent<{
 }>("task.moved", async (data) => {
   const { fromProjectId, initiatorId, toProjectId, taskId } = data;
 
+  // Resolved fresh, same as every other task broadcast -- the destination
+  // project's socket (and the source project's, for the task's final
+  // moments there) must never carry an internal task's id to a non-reader.
+  const isInternalTask = (await currentTaskVisibility(taskId)) === "internal";
+
   broadcastToProject(
     toProjectId,
-    { type: "TASK_MOVED", projectId: toProjectId, taskId },
+    {
+      type: "TASK_MOVED",
+      projectId: toProjectId,
+      taskId,
+      ...(isInternalTask ? { taskVisibility: "internal" as const } : {}),
+    },
     initiatorId,
   );
   broadcastToProject(
     fromProjectId,
-    { type: "TASK_MOVED", projectId: fromProjectId, taskId },
+    {
+      type: "TASK_MOVED",
+      projectId: fromProjectId,
+      taskId,
+      ...(isInternalTask ? { taskVisibility: "internal" as const } : {}),
+    },
     initiatorId,
   );
   refreshParentBoards(await getSubtaskParentProjects([taskId]), toProjectId);
@@ -1201,12 +1302,36 @@ for (const eventName of taskUpdateEvents) {
         type = "TASK_UPDATED";
     }
 
+    // Resolved fresh from the database rather than trusting the event
+    // payload: the many publish call sites across controllers, webhooks and
+    // plugins don't all carry the task's current visibility, but every
+    // broadcast for it must. Only "internal" is ever attached -- "shared"
+    // (the overwhelming majority) stays unmarked so the delivery loop's fast,
+    // unfiltered path still covers it.
+    //
+    // A relation broadcast also carries `targetTaskId`, a second task id the
+    // taskId-only check above never covered -- a shared source related to an
+    // internal target still leaked the target's id to non-readers. Check it
+    // too, same as the source.
+    const isInternalTask =
+      (await currentTaskVisibility(taskId)) === "internal" ||
+      (data.targetTaskId
+        ? (await currentTaskVisibility(data.targetTaskId)) === "internal"
+        : false);
+    const isInternalComment =
+      type === "COMMENT_UPDATED" && data.visibility === "internal";
+
     if (eventName === "task.label_deleted") {
       // Cascade deletion waits for this adapter operation rather than growing
       // the ordinary 100ms broadcast queue behind a slow Redis connection.
       await adapter?.publish({
         projectId,
-        message: { type, projectId, taskId },
+        message: {
+          type,
+          projectId,
+          taskId,
+          ...(isInternalTask ? { taskVisibility: "internal" as const } : {}),
+        },
         excludeInitiatorId: initiatorId,
       });
       return;
@@ -1221,6 +1346,8 @@ for (const eventName of taskUpdateEvents) {
       ...(eventName === "task.title_changed" || data.titleChanged
         ? { taskTitleChanged: true }
         : {}),
+      ...(isInternalTask ? { taskVisibility: "internal" as const } : {}),
+      ...(isInternalComment ? { commentVisibility: "internal" as const } : {}),
     };
     if (options?.requireDelivery)
       await publishRequiredProjectBroadcast(message, initiatorId);
@@ -1241,9 +1368,87 @@ subscribeToEvent<{
   userId: string;
   tasks: Array<{ id: string; position: number; status?: string }>;
 }>("tasks.reordered", async (data) => {
+  const taskIds = data.tasks.map((task) => task.id);
+  const internalTaskIds = taskIds.length
+    ? (
+        await db
+          .select({ id: taskTable.id })
+          .from(taskTable)
+          .where(
+            and(
+              inArray(taskTable.id, taskIds),
+              eq(taskTable.visibility, "internal"),
+            ),
+          )
+      ).map((row) => row.id)
+    : [];
   broadcastToProject(data.projectId, {
     type: "TASKS_REORDERED",
     projectId: data.projectId,
     tasks: data.tasks,
+    ...(internalTaskIds.length ? { internalTaskIds } : {}),
   });
+});
+
+// No existing event covers a task's visibility flipping; `becameInternal` is
+// only set here, going shared -> internal, so the per-recipient filter can
+// rewrite this into a TASK_DELETED for sockets that can no longer see it.
+subscribeToEvent<{
+  taskId: string;
+  projectId: string;
+  workspaceId: string;
+  visibility: Visibility;
+  previous: Visibility;
+  cascadedTaskIds: string[];
+  userId: string;
+  initiatorId?: string;
+}>("task.visibility_changed", async (data) => {
+  const {
+    taskId,
+    projectId,
+    visibility,
+    previous,
+    cascadedTaskIds,
+    initiatorId,
+  } = data;
+  if (!projectId || !taskId) return;
+
+  broadcastToProject(
+    projectId,
+    {
+      type: "TASK_UPDATED",
+      projectId,
+      taskId,
+      taskVisibility: visibility,
+      ...(visibility === "internal" && previous !== "internal"
+        ? { becameInternal: true }
+        : {}),
+    },
+    initiatorId,
+  );
+
+  // Cascaded subtask descendants flipped to internal alongside the parent
+  // (see `updateTaskVisibility`) get no broadcast of their own otherwise --
+  // a client with a cached board card for one of them would never be told
+  // to remove it. Each descendant may live in a different project than its
+  // parent, so resolve projectId per task instead of assuming `projectId`.
+  if (cascadedTaskIds.length > 0) {
+    const descendants = await db
+      .select({ id: taskTable.id, projectId: taskTable.projectId })
+      .from(taskTable)
+      .where(inArray(taskTable.id, cascadedTaskIds));
+    for (const descendant of descendants) {
+      broadcastToProject(
+        descendant.projectId,
+        {
+          type: "TASK_UPDATED",
+          projectId: descendant.projectId,
+          taskId: descendant.id,
+          taskVisibility: "internal",
+          becameInternal: true,
+        },
+        initiatorId,
+      );
+    }
+  }
 });
