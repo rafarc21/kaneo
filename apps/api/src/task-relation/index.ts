@@ -14,6 +14,7 @@ import { assertProjectAccess } from "../project-access/assert-project-access";
 import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { assertScopeVisible } from "../visibility/assert-scope-visible";
 import { resolveVisibilityAccess } from "../visibility/resolve-visibility-access";
 import createTaskRelation from "./controllers/create-task-relation";
 import deleteTaskRelation from "./controllers/delete-task-relation";
@@ -36,6 +37,7 @@ async function scopeOfTask(taskId: string) {
     .select({
       workspaceId: projectTable.workspaceId,
       projectId: projectTable.id,
+      taskVisibility: taskTable.visibility,
     })
     .from(taskTable)
     .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
@@ -59,12 +61,15 @@ async function scopeToSourceTask(c: Context, next: Next) {
 
   const body = (await c.req.json().catch(() => ({}))) as {
     sourceTaskId?: unknown;
+    targetTaskId?: unknown;
   };
   const sourceTaskId =
     typeof body?.sourceTaskId === "string" ? body.sourceTaskId : null;
   if (!sourceTaskId) {
     throw new HTTPException(400, { message: "sourceTaskId is required" });
   }
+  const targetTaskId =
+    typeof body?.targetTaskId === "string" ? body.targetTaskId : null;
 
   const scope = await scopeOfTask(sourceTaskId);
   if (!scope) {
@@ -76,6 +81,19 @@ async function scopeToSourceTask(c: Context, next: Next) {
   });
   await assertProjectAccess(userId, scope.projectId);
   c.set("workspaceId", scope.workspaceId);
+
+  // A hidden target task must 404 the same way a hidden source task does.
+  // Otherwise a caller without task:read_internal could confirm an internal
+  // task's existence -- and link their own task under it, flipping it to
+  // internal per the subtask-inheritance rule -- just by supplying its id
+  // here, without the id ever being shown to them anywhere else.
+  const targetScope = targetTaskId ? await scopeOfTask(targetTaskId) : null;
+  await assertScopeVisible(
+    c,
+    targetScope ? [scope, targetScope] : [scope],
+    "Source or target task not found",
+  );
+
   return next();
 }
 
@@ -102,6 +120,12 @@ async function scopeToRelation(c: Context, next: Next) {
   });
   await assertProjectAccess(userId, scope.projectId);
   c.set("workspaceId", scope.workspaceId);
+
+  // A relation whose source task is hidden must 404 identically to a
+  // relation that doesn't exist, not 403 -- a permission-shaped error here
+  // would itself confirm the relation (and the internal task) exist.
+  await assertScopeVisible(c, [scope], "Task relation not found");
+
   return next();
 }
 

@@ -170,3 +170,60 @@ describe("visibility: per-resource lookup 404s on internal items", () => {
     expect(staffSingle.status).toBe(200);
   });
 });
+
+// Round-3 security review (issue #10), finding 3: the task-relation scope
+// middleware resolved project/workspace access but skipped the visibility
+// check `assertScopeVisible` already does for every other resource type, so
+// a hidden source or target task leaked a permission-shaped (403) existence
+// oracle instead of the usual 404, and the create route never checked the
+// target id's visibility at all.
+describe("visibility round-3: task-relation writes", () => {
+  it("404s deleting a task relation whose source task is internal, not 403", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const [relation] = await db
+      .insert(schema.taskRelationTable)
+      .values({
+        sourceTaskId: ctx.internalTask.id,
+        targetTaskId: ctx.sharedTask.id,
+        relationType: "blocks",
+      })
+      .returning();
+
+    const res = await ctx.asClient(`/task-relation/${relation.id}`, {
+      method: "DELETE",
+    });
+
+    expect(res.status).toBe(404);
+    expectNoInternal(await res.text(), ctx);
+    expect(
+      await db.query.taskRelationTable.findFirst({
+        where: eq(schema.taskRelationTable.id, relation.id),
+      }),
+    ).toBeDefined();
+  });
+
+  it("404s creating a task relation whose target is internal, without creating it or flipping the source", async () => {
+    const ctx = await createVisibilityWorkspace();
+
+    const res = await ctx.asClient("/task-relation", {
+      method: "POST",
+      body: {
+        sourceTaskId: ctx.sharedTask.id,
+        targetTaskId: ctx.internalTask.id,
+        relationType: "related",
+      },
+    });
+
+    expect(res.status).toBe(404);
+    expectNoInternal(await res.text(), ctx);
+    expect(
+      await db.query.taskRelationTable.findMany({
+        where: eq(schema.taskRelationTable.targetTaskId, ctx.internalTask.id),
+      }),
+    ).toHaveLength(0);
+    const refreshedSource = await db.query.taskTable.findFirst({
+      where: eq(schema.taskTable.id, ctx.sharedTask.id),
+    });
+    expect(refreshedSource?.visibility).toBe("shared");
+  });
+});
