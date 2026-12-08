@@ -67,6 +67,27 @@ describe("visibility: assets", () => {
     expect(res.status).toBe(404);
   });
 
+  it("staff gets 200 for internal task asset on public project", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const [asset] = await db
+      .insert(schema.assetTable)
+      .values({
+        workspaceId: ctx.workspace.id,
+        projectId: ctx.project.id,
+        taskId: ctx.internalTask.id,
+        objectKey: randomUUID(),
+        filename: "internal.png",
+        mimeType: "image/png",
+        size: 3,
+        surface: "description",
+        createdBy: ctx.staff.id,
+      })
+      .returning();
+
+    const res = await ctx.asStaff(`/asset/${asset?.id}`);
+    expect(res.status).toBe(200);
+  });
+
   it("anonymous gets 404 for internal task asset on public project", async () => {
     const ctx = await createVisibilityWorkspace();
     const [asset] = await db

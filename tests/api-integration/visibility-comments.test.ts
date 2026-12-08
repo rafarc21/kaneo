@@ -2,6 +2,8 @@ import { randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import db, { schema } from "../../apps/api/src/database";
+import { createApp } from "../../apps/api/src/index";
+import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { createVisibilityWorkspace } from "./helpers/visibility/create-visibility-workspace";
 
@@ -87,6 +89,130 @@ describe("visibility: comments", () => {
     expect(body.visibility).toBe("shared");
     expect((await readComment(ctx.internalComment.id))?.visibility).toBe(
       "shared",
+    );
+  });
+
+  it("staff flips visibility on an authorless imported comment", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const [imported] = await db
+      .insert(schema.activityTable)
+      .values({
+        taskId: ctx.sharedTask.id,
+        type: "comment",
+        userId: null,
+        content: "Imported from GitHub",
+        visibility: "internal",
+      })
+      .returning();
+    if (!imported) throw new Error("Failed to seed imported comment fixture");
+
+    const res = await ctx.asStaff(`/comment/${imported.id}`, {
+      method: "PUT",
+      body: { content: "Imported from GitHub", visibility: "shared" },
+    });
+
+    expect(res.status).toBe(200);
+    const body = (await res.json()) as { visibility: string };
+    expect(body.visibility).toBe("shared");
+    expect((await readComment(imported.id))?.visibility).toBe("shared");
+  });
+
+  it("staff without task:read_internal cannot flip an authorless comment", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const [imported] = await db
+      .insert(schema.activityTable)
+      .values({
+        taskId: ctx.sharedTask.id,
+        type: "comment",
+        userId: null,
+        content: "Imported from GitHub",
+        visibility: "internal",
+      })
+      .returning();
+    if (!imported) throw new Error("Failed to seed imported comment fixture");
+
+    // Role grants task:update and comment:read_internal (enough to pass the
+    // visibility-change gate itself) but withholds task:read_internal, the
+    // permission the authorless override specifically requires.
+    const limitedStaff = await db
+      .insert(schema.userTable)
+      .values({
+        id: `user-${randomUUID()}`,
+        email: `limited-${randomUUID()}@example.com`,
+        emailVerified: true,
+        name: "Limited Staff",
+      })
+      .returning()
+      .then(([row]) => row);
+    if (!limitedStaff) throw new Error("Failed to seed limited staff fixture");
+
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: ctx.workspace.id,
+      userId: limitedStaff.id,
+      role: "limited-staff",
+      joinedAt: new Date(),
+    });
+    await db.insert(schema.workspaceRoleTable).values({
+      workspaceId: ctx.workspace.id,
+      role: "limited-staff",
+      permission: JSON.stringify({
+        task: ["read", "update"],
+        comment: ["create", "read_internal"],
+      }),
+    });
+
+    const { app } = createApp();
+    mockAuthenticatedSession(limitedStaff);
+    const res = await app.request(`/api/comment/${imported.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        content: "Imported from GitHub",
+        visibility: "shared",
+      }),
+    });
+
+    expect(res.status).not.toBe(200);
+    expect((await readComment(imported.id))?.visibility).toBe("internal");
+  });
+
+  it("staff cannot flip visibility on another staff member's own comment", async () => {
+    const ctx = await createVisibilityWorkspace();
+
+    // A second full-permission staff member (same "member" role as
+    // ctx.staff), distinct from the comment's actual author.
+    const otherStaff = await db
+      .insert(schema.userTable)
+      .values({
+        id: `user-${randomUUID()}`,
+        email: `other-staff-${randomUUID()}@example.com`,
+        emailVerified: true,
+        name: "Other Staff",
+      })
+      .returning()
+      .then(([row]) => row);
+    if (!otherStaff) throw new Error("Failed to seed other-staff fixture");
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: ctx.workspace.id,
+      userId: otherStaff.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
+
+    const { app } = createApp();
+    mockAuthenticatedSession(otherStaff);
+    const res = await app.request(`/api/comment/${ctx.internalComment.id}`, {
+      method: "PUT",
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({
+        content: ctx.internalComment.content ?? "",
+        visibility: "shared",
+      }),
+    });
+
+    expect(res.status).not.toBe(200);
+    expect((await readComment(ctx.internalComment.id))?.visibility).toBe(
+      "internal",
     );
   });
 
