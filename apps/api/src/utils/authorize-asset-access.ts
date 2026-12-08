@@ -3,7 +3,10 @@ import { HTTPException } from "hono/http-exception";
 import { assertProjectAccess } from "../project-access/assert-project-access";
 import type { Visibility } from "../visibility/visibility";
 import { userVisibilityAccess } from "../visibility/user-visibility-access";
-import { resolveAssetBearerOrCookie } from "./authenticate-api-request";
+import {
+  resolveAssetBearerOrCookie,
+  tryResolveAssetBearerOrCookie,
+} from "./authenticate-api-request";
 import { validateWorkspaceAccess } from "./validate-workspace-access";
 import { workspacePermissionGrants } from "./workspace-permission-grants";
 
@@ -39,17 +42,51 @@ export async function authorizeAssetAccess(
   c: Context,
   asset: AssetAccessTarget,
 ): Promise<void> {
-  // A description asset on a public project never needs authentication --
-  // it either renders or 404s, the same as every other public read path.
-  if (asset.isPublic === true && asset.surface === "description") {
-    if (asset.workspaceArchived || !isPublicAsset(asset)) {
+  const isPublicDescriptionAsset =
+    asset.isPublic === true && asset.surface === "description";
+
+  if (isPublicDescriptionAsset) {
+    // Archived workspaces keep members out and stop sharing public assets,
+    // for every caller, staff included.
+    if (asset.workspaceArchived) {
       throw new HTTPException(404, { message: "Asset not found" });
     }
-    return;
+    if (isPublicAsset(asset)) {
+      // Genuinely public -- the task it's attached to, if any, isn't
+      // internal -- so it renders for anyone, the same as every other
+      // public read path, authenticated or not.
+      return;
+    }
+    // Only blocked because the task it's attached to is internal. An
+    // anonymous/public-link visitor stops here: public access to a public
+    // project is always hard shared-only. An authenticated caller instead
+    // falls through to the normal visibility checks below, so their own
+    // task:read_internal grant still works while viewing the task inside
+    // the app, same as on a non-public project.
+    const identity = await tryResolveAssetBearerOrCookie(c);
+    if (!identity) {
+      throw new HTTPException(404, { message: "Asset not found" });
+    }
+    return authorizeIdentifiedAssetAccess(c, asset, identity);
   }
 
-  const { userId, apiKeyId, apiKeyPermissions } =
-    await resolveAssetBearerOrCookie(c);
+  return authorizeIdentifiedAssetAccess(
+    c,
+    asset,
+    await resolveAssetBearerOrCookie(c),
+  );
+}
+
+async function authorizeIdentifiedAssetAccess(
+  c: Context,
+  asset: AssetAccessTarget,
+  identity: {
+    userId: string;
+    apiKeyId?: string;
+    apiKeyPermissions?: Record<string, string[]> | null;
+  },
+): Promise<void> {
+  const { userId, apiKeyId, apiKeyPermissions } = identity;
   await validateWorkspaceAccess(userId, asset.workspaceId, apiKeyId, {
     notFoundMessage: "Asset not found",
   });
