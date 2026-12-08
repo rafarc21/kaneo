@@ -95,6 +95,10 @@ async function setup(type = "gitea") {
       title: "Private title",
       description: "Private description",
       number: 1,
+      // This suite is about integration task ownership scope, not
+      // visibility; an internal task is never sync-eligible, so keep it
+      // shared like before the visibility feature existed.
+      visibility: "shared",
     })
     .returning();
   const [integration] = await db

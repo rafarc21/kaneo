@@ -35,7 +35,15 @@ it.each([
     });
     const [task] = await db
       .insert(schema.taskTable)
-      .values({ projectId: project.id, number: 1, title: "B" })
+      // This suite is about outbound intent correlation, not visibility; an
+      // internal task is never sync-eligible, so keep it shared like before
+      // the visibility feature existed.
+      .values({
+        projectId: project.id,
+        number: 1,
+        title: "B",
+        visibility: "shared",
+      })
       .returning();
     const [integration] = await db
       .insert(schema.integrationTable)
@@ -152,7 +160,15 @@ it("stops correction when a disconnect races the post-response task read", async
   const { project } = await createProjectFixture({ workspaceId: workspace.id });
   const [task] = await db
     .insert(schema.taskTable)
-    .values({ projectId: project.id, number: 1, title: "B" })
+    // This test is about outbound intent correlation, not visibility; an
+    // internal task is never sync-eligible, so keep it shared like before
+    // the visibility feature existed.
+    .values({
+      projectId: project.id,
+      number: 1,
+      title: "B",
+      visibility: "shared",
+    })
     .returning();
   const [integration] = await db
     .insert(schema.integrationTable)
@@ -211,6 +227,10 @@ it.each(
         title: "B",
         description: "B",
         status: "to-do",
+        // These tests are about outbound intent correlation, not
+        // visibility; an internal task is never sync-eligible, so keep it
+        // shared like before the visibility feature existed.
+        visibility: "shared",
       })
       .returning();
     const [integration] = await db
@@ -319,6 +339,10 @@ it.each(
         title: "B",
         description: "B",
         status: "to-do",
+        // These tests are about outbound intent correlation, not
+        // visibility; an internal task is never sync-eligible, so keep it
+        // shared like before the visibility feature existed.
+        visibility: "shared",
       })
       .returning();
     const [integration] = await db
@@ -412,7 +436,15 @@ it.each(["github", "gitea"])(
     });
     const [task] = await db
       .insert(schema.taskTable)
-      .values({ projectId: project.id, number: 1, title: "A" })
+      // This test is about outbound intent correlation, not visibility; an
+      // internal task is never sync-eligible, so keep it shared like
+      // before the visibility feature existed.
+      .values({
+        projectId: project.id,
+        number: 1,
+        title: "A",
+        visibility: "shared",
+      })
       .returning();
     const [integration] = await db
       .insert(schema.integrationTable)

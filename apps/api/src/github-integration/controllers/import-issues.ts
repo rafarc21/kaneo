@@ -591,6 +591,10 @@ async function importIssue(
       ...(await resolveImportedStatus(tx, projectId, status)),
       priority: priority ?? "low",
       number,
+      // An imported issue already lives in the external repository, so it
+      // stays shared and sync-eligible; only its comments default internal
+      // pending staff review.
+      visibility: "shared",
     })
     .returning({ id: taskTable.id });
   if (!created) throw new Error("Failed to create imported task");

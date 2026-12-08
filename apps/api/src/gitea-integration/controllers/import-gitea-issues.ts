@@ -258,6 +258,9 @@ async function importSingleIssue(
         status: status || "to-do",
         priority: priority ?? "low",
         number: nextNumber,
+        // An imported issue already lives in the external repository, so
+        // it stays shared and sync-eligible.
+        visibility: "shared",
       };
 
       const [created] = await tx

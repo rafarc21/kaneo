@@ -283,6 +283,10 @@ describe("bounded resumable GitHub import", () => {
         title: "Before import",
         number: 1,
         status: "to-do",
+        // This models a task imported before the visibility feature
+        // existed; it was reachable by reimport then, so keep it shared
+        // now.
+        visibility: "shared",
       })
       .returning();
     await db.insert(schema.externalLinkTable).values({
@@ -504,6 +508,10 @@ describe("bounded resumable GitHub import", () => {
             number: 1,
             title: "Existing imported task",
             status: "to-do",
+            // This models a task imported before the visibility feature
+            // existed; it was reachable by reimport then, so keep it
+            // shared now.
+            visibility: "shared",
           })
           .returning();
         await db.insert(schema.externalLinkTable).values({

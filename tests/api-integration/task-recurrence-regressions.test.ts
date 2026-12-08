@@ -32,6 +32,10 @@ describe("API integration: recurrence permissions and project moves", () => {
           columnId: columns.todo.id,
           status: columns.todo.slug,
           title: "Weekly report",
+          // This test is about create-vs-update recurrence permissions, not
+          // visibility; keep the task reachable by roles without
+          // task:read_internal like before the visibility feature existed.
+          visibility: "shared",
         })
         .returning();
       const permissions = { task: ["read", "update"], project: ["read"] };

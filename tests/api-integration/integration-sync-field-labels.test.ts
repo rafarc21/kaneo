@@ -151,6 +151,10 @@ it.each(
         title: "Task",
         status: "in-progress",
         priority: field === "priority" ? first : "high",
+        // This suite is about field-label sync overlap, not visibility; an
+        // internal task is never sync-eligible, so keep it shared like
+        // before the visibility feature existed.
+        visibility: "shared",
       })
       .returning();
     const config = {

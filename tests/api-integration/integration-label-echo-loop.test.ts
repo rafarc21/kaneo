@@ -132,7 +132,15 @@ async function setup(
   const { project } = await createProjectFixture({ workspaceId: workspace.id });
   const [task] = await db
     .insert(schema.taskTable)
-    .values({ projectId: project.id, number: 1, title: "Task" })
+    // This suite is about label echo-loop suppression, not visibility; an
+    // internal task is never sync-eligible, so keep it shared like before
+    // the visibility feature existed.
+    .values({
+      projectId: project.id,
+      number: 1,
+      title: "Task",
+      visibility: "shared",
+    })
     .returning();
   const config = {
     baseUrl: "https://git.example",

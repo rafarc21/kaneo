@@ -56,6 +56,10 @@ async function fixture(taskIds?: [string, string]) {
         title: `Task ${number}`,
         number,
         status: "to-do",
+        // This suite is about label-deletion reassignment races, not
+        // visibility; an internal task is never sync-eligible, so keep it
+        // shared like before the visibility feature existed.
+        visibility: "shared" as const,
       })),
     )
     .returning();

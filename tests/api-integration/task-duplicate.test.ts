@@ -56,6 +56,10 @@ async function seedTask({
       priority: "high",
       number: 1,
       position: 1,
+      // These tests are about duplication permissions, not visibility; keep
+      // tasks reachable by roles without task:read_internal like before the
+      // visibility feature existed.
+      visibility: "shared",
       ...(userId ? { userId } : {}),
       ...overrides,
     })

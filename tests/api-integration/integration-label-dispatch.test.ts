@@ -238,6 +238,10 @@ async function fixture(provider: "github" | "gitea" | "gitlab") {
       title: "Label race",
       number: 1,
       status: "to-do",
+      // This suite is about label dispatch scope rechecks, not visibility;
+      // an internal task is never sync-eligible, so keep it shared like
+      // before the visibility feature existed.
+      visibility: "shared",
     })
     .returning();
   const [link] = await db

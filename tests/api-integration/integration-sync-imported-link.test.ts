@@ -82,6 +82,10 @@ it.each(["gitea", "gitlab"] as const)(
         projectId: project.id,
         title: "Existing task",
         number: 1,
+        // This suite is about reimporting an already-linked task, not
+        // visibility; an internal task is never sync-eligible, so keep it
+        // shared like before the visibility feature existed.
+        visibility: "shared",
       })
       .returning();
     await db.insert(schema.labelTable).values({

@@ -489,6 +489,10 @@ describe("partial task updates", () => {
         number: 12,
         startDate: new Date("2030-01-15"),
         dueDate: new Date("2030-01-19"),
+        // This test is about date-field revert bugs, not visibility; keep
+        // the task reachable by a role without task:read_internal like
+        // before the visibility feature existed.
+        visibility: "shared",
       })
       .returning();
     mockAuthenticatedSession(user);
@@ -581,6 +585,10 @@ describe("partial task updates", () => {
         title: "Scheduled task",
         startDate: new Date("2030-01-15"),
         dueDate: new Date("2030-01-19"),
+        // This test is about missing task:update, not visibility; keep the
+        // task reachable by a viewer like before the visibility feature
+        // existed.
+        visibility: "shared",
       })
       .returning();
 

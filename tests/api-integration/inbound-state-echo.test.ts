@@ -66,6 +66,10 @@ it.each(
         number: 1,
         title: "card",
         status: current === "closed" ? "done" : "to-do",
+        // This suite is about inbound state echo handling, not visibility;
+        // an internal task is never sync-eligible, so keep it shared like
+        // before the visibility feature existed.
+        visibility: "shared",
       })
       .returning();
     const [integration] = await db

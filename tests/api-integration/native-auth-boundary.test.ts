@@ -511,6 +511,10 @@ describe("native organization scope and current workspace grants", () => {
           title: "Key task",
           number: 1,
           status: "to-do",
+          // This test is about API-key scope enforcement, not visibility;
+          // keep the task reachable by a task:read-only key like before
+          // the visibility feature existed.
+          visibility: "shared",
         })
         .returning();
       const taskKey = await keyFor(app, owner.cookies, { task: ["read"] });
