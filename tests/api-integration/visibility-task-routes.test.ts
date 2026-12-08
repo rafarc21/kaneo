@@ -227,3 +227,42 @@ describe("visibility round-3: task-relation writes", () => {
     expect(refreshedSource?.visibility).toBe("shared");
   });
 });
+
+// Round-3 security review (issue #10), finding 5: the comment resource's
+// scope lookup checked the comment's own visibility but never the owning
+// task's, so a comment marked `shared` on an `internal` task was fully
+// readable and editable -- the task's own hiding has to win over a more
+// permissive marking on something attached to it.
+describe("visibility round-3: comment writes", () => {
+  it("404s reading, editing, and deleting a shared comment attached to an internal task", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const [comment] = await db
+      .insert(schema.activityTable)
+      .values({
+        taskId: ctx.internalTask.id,
+        type: "comment",
+        userId: ctx.client.id,
+        content: "shared comment on internal task",
+        visibility: "shared",
+      })
+      .returning();
+
+    const putRes = await ctx.asClient(`/comment/${comment.id}`, {
+      method: "PUT",
+      body: { content: "edited" },
+    });
+    expect(putRes.status).toBe(404);
+    expectNoInternal(await putRes.text(), ctx);
+
+    const deleteRes = await ctx.asClient(`/comment/${comment.id}`, {
+      method: "DELETE",
+    });
+    expect(deleteRes.status).toBe(404);
+    expectNoInternal(await deleteRes.text(), ctx);
+
+    const stillThere = await db.query.activityTable.findFirst({
+      where: eq(schema.activityTable.id, comment.id),
+    });
+    expect(stillThere?.content).toBe("shared comment on internal task");
+  });
+});

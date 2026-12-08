@@ -346,6 +346,11 @@ async function lookupScope(
           workspaceId: schema.projectTable.workspaceId,
           projectId: schema.projectTable.id,
           commentVisibility: schema.activityTable.visibility,
+          // A comment's own visibility isn't enough: a `shared` comment
+          // attached to an `internal` task is still inside a task the
+          // caller can't see at all, so the owning task's hiding has to
+          // win over the comment's own, more permissive, marking.
+          taskVisibility: schema.taskTable.visibility,
         })
         .from(schema.activityTable)
         .innerJoin(
