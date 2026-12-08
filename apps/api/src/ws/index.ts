@@ -1394,7 +1394,14 @@ subscribeToEvent<{
   userId: string;
   initiatorId?: string;
 }>("task.visibility_changed", async (data) => {
-  const { taskId, projectId, visibility, previous, initiatorId } = data;
+  const {
+    taskId,
+    projectId,
+    visibility,
+    previous,
+    cascadedTaskIds,
+    initiatorId,
+  } = data;
   if (!projectId || !taskId) return;
 
   broadcastToProject(
@@ -1410,4 +1417,29 @@ subscribeToEvent<{
     },
     initiatorId,
   );
+
+  // Cascaded subtask descendants flipped to internal alongside the parent
+  // (see `updateTaskVisibility`) get no broadcast of their own otherwise --
+  // a client with a cached board card for one of them would never be told
+  // to remove it. Each descendant may live in a different project than its
+  // parent, so resolve projectId per task instead of assuming `projectId`.
+  if (cascadedTaskIds.length > 0) {
+    const descendants = await db
+      .select({ id: taskTable.id, projectId: taskTable.projectId })
+      .from(taskTable)
+      .where(inArray(taskTable.id, cascadedTaskIds));
+    for (const descendant of descendants) {
+      broadcastToProject(
+        descendant.projectId,
+        {
+          type: "TASK_UPDATED",
+          projectId: descendant.projectId,
+          taskId: descendant.id,
+          taskVisibility: "internal",
+          becameInternal: true,
+        },
+        initiatorId,
+      );
+    }
+  }
 });

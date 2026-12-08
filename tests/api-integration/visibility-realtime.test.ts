@@ -1,6 +1,7 @@
 import { once } from "node:events";
 import type { IncomingMessage } from "node:http";
 import { createRequire } from "node:module";
+import { and, eq } from "drizzle-orm";
 import {
   afterEach,
   beforeEach,
@@ -12,6 +13,7 @@ import {
 import { serve } from "../../apps/api/node_modules/@hono/node-server";
 import type { NodeWebSocket } from "../../apps/api/node_modules/@hono/node-ws";
 import { auth } from "../../apps/api/src/auth";
+import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import {
   initializeWebSocketAdapter,
@@ -178,6 +180,65 @@ describe("visibility: realtime project broadcasts", () => {
     });
     // The socket stays open; only the message content was filtered.
     expect(client.socket.readyState).toBe(1);
+  });
+
+  it("parent cascade to internal sends TASK_DELETED for subtask descendants too", async () => {
+    const { ctx, clientHeaders } = await setUpRealtimeWorkspace();
+
+    const [column] = await db
+      .select({ id: schema.columnTable.id })
+      .from(schema.columnTable)
+      .where(
+        and(
+          eq(schema.columnTable.projectId, ctx.project.id),
+          eq(schema.columnTable.slug, "to-do"),
+        ),
+      )
+      .limit(1);
+    const [child] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: ctx.project.id,
+        title: "Cascade child",
+        status: "to-do",
+        columnId: column?.id,
+        number: 4,
+        visibility: "shared",
+      })
+      .returning();
+    await db.insert(schema.taskRelationTable).values({
+      sourceTaskId: ctx.sharedTask.id,
+      targetTaskId: child.id,
+      relationType: "subtask",
+    });
+
+    const client = await connect(ctx.project.id, clientHeaders);
+    expect(client.status).toBe(101);
+
+    // A single `once` per message would race two "message" listeners against
+    // one emit and both resolve off the same first frame, so collect with a
+    // persistent listener instead.
+    const messages: { type: string; projectId: string; taskId: string }[] = [];
+    const collected = new Promise<void>((resolve) => {
+      client.socket.on("message", (data: Buffer) => {
+        messages.push(JSON.parse(data.toString()));
+        if (messages.length === 2) resolve();
+      });
+    });
+
+    const flip = await ctx.asStaff(`/task/visibility/${ctx.sharedTask.id}`, {
+      method: "PUT",
+      body: { visibility: "internal" },
+    });
+    expect(flip.status).toBe(200);
+
+    await collected;
+    const taskIds = messages.map((m) => m.taskId).sort();
+    expect(taskIds).toEqual([child.id, ctx.sharedTask.id].sort());
+    for (const message of messages) {
+      expect(message.type).toBe("TASK_DELETED");
+      expect(message.projectId).toBe(ctx.project.id);
+    }
   });
 
   it("internal comment updates skip client sockets", async () => {
