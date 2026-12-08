@@ -76,10 +76,16 @@ async function updateTaskVisibility(
         while (true) {
           const toLock = descendantIds.filter((did) => !lockedIds.has(did));
           if (toLock.length === 0) break;
+          // Deterministic order before the multi-row lock, the same
+          // convention `create-task-relation.ts` uses for its own
+          // multi-row lock -- without it, two concurrent visibility-flip
+          // calls whose descendant sets overlap could take these row
+          // locks in different orders and deadlock (Postgres `40P01`).
           await tx
             .select({ id: taskTable.id })
             .from(taskTable)
             .where(inArray(taskTable.id, toLock))
+            .orderBy(taskTable.id)
             .for("update", { of: taskTable });
           for (const did of toLock) lockedIds.add(did);
           descendantIds = await listSubtaskDescendantIds(tx, id);

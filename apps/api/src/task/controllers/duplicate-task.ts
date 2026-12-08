@@ -1,5 +1,5 @@
 import { createId } from "@paralleldrive/cuid2";
-import { and, eq, isNotNull } from "drizzle-orm";
+import { and, eq, inArray, isNotNull } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import {
@@ -324,6 +324,28 @@ async function duplicateTask({
       // Locks the project row before the task row, the same order task updates
       // use.
       const taskNumber = await claimTaskNumber(sourceTask.projectId, tx);
+
+      // Round-5 security review (issue #14): `sourceTask` is the target
+      // (child) of each of these parent relations, so locking it before
+      // its parents -- as the code below used to, relying on the insert's
+      // FK check to implicitly lock a parent row only afterward -- is the
+      // opposite of the ancestor-first order `update-task-visibility.ts`,
+      // `create-task-relation.ts`, and `create-task`'s `parentTaskId` path
+      // all use. Lock the parents explicitly, in a deterministic order,
+      // before locking `sourceTask` below, so a concurrent transaction
+      // touching one of these same parent/child pairs can't acquire the
+      // two locks in the opposite order and deadlock.
+      if (parentRelations.length > 0) {
+        const parentIds = [
+          ...new Set(parentRelations.map((relation) => relation.parentTaskId)),
+        ];
+        await tx
+          .select({ id: taskTable.id })
+          .from(taskTable)
+          .where(inArray(taskTable.id, parentIds))
+          .orderBy(taskTable.id)
+          .for("update", { of: taskTable });
+      }
 
       // Round-4 security review (issue #12), finding 3: the outer
       // `sourceTask` was read entirely outside this transaction, with no
