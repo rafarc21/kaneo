@@ -449,6 +449,13 @@ describe("task creation re-reads parent visibility under a row lock", () => {
       number: 1,
       visibility: "shared",
     });
+    // `insertTask` seeds a row directly, bypassing the number-claiming
+    // route path, so the project's counter must be caught up by hand --
+    // otherwise the create-task call below claims the same number 1.
+    await db
+      .update(schema.projectTable)
+      .set({ lastTaskNumber: parent.number ?? 1 })
+      .where(eq(schema.projectTable.id, project.id));
     mockAuthenticatedSession(member.user);
 
     let markLocked!: () => void;

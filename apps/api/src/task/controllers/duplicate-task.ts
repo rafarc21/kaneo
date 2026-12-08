@@ -31,6 +31,7 @@ import {
 } from "../validate-task-fields";
 import { claimTaskNumber } from "./claim-task-numbers";
 import { nextTaskPosition } from "./next-task-position";
+import { lockTaskRow } from "./with-locked-task";
 
 async function discardCopiedObjects(objectKeys: string[]) {
   await Promise.all(
@@ -324,6 +325,20 @@ async function duplicateTask({
       // use.
       const taskNumber = await claimTaskNumber(sourceTask.projectId, tx);
 
+      // Round-4 security review (issue #12), finding 3: the outer
+      // `sourceTask` was read entirely outside this transaction, with no
+      // lock, well before this insert. A concurrent `PUT
+      // /task/visibility/:id` on the source could commit a flip in that gap
+      // and this transaction would still act on the stale pre-flip value.
+      // Re-read the visibility here, through the same `lockTaskRow` helper
+      // `withLockedTask` and create-task(-relation) use, and hold the lock
+      // from this read through the insert below.
+      const lockedSource = await lockTaskRow(tx, sourceTask.id);
+      if (!lockedSource) {
+        throw new HTTPException(404, { message: "Task not found" });
+      }
+      const visibility = lockedSource.before.visibility;
+
       // Moving the rule off the completed task is the claim. The row lock makes
       // a concurrent claim wait and then see no rule, so each completion
       // creates one next task. Dates come from the same locked row, so an edit
@@ -391,7 +406,7 @@ async function duplicateTask({
           priority: sourceTask.priority,
           number: taskNumber,
           position: nextPosition,
-          visibility: sourceTask.visibility,
+          visibility,
         })
         .returning();
 

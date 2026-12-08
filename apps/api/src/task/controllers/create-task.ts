@@ -32,6 +32,7 @@ import {
 } from "../validate-task-fields";
 import { claimTaskNumber } from "./claim-task-numbers";
 import { nextTaskPosition } from "./next-task-position";
+import { lockTaskRow } from "./with-locked-task";
 
 type CustomFieldInput = {
   fieldId: string;
@@ -202,31 +203,30 @@ async function createTask({
       let finalVisibility = resolvedVisibility;
 
       if (parentTaskId) {
+        // Locked (not a plain read), through the same `lockTaskRow` helper
+        // `withLockedTask` and create-task-relation use, because
+        // `finalVisibility` below acts on the parent's visibility. Without
+        // the lock, a concurrent `PUT /task/visibility/:id` on the parent
+        // could commit a flip in between this read and this transaction's
+        // commit, leaving the new subtask (and its published `task.created`
+        // event) on the stale pre-flip value.
+        //
         // Scoped to the same workspace as the project the new task is being
         // created in -- the same boundary create-task-relation enforces for
         // its source task, so this path can't be used to reference a task
         // in another workspace.
-        [parentTask] = await tx
-          .select({
-            id: taskTable.id,
-            projectId: taskTable.projectId,
-            visibility: taskTable.visibility,
-          })
-          .from(taskTable)
-          .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
-          .where(
-            and(
-              eq(taskTable.id, parentTaskId),
-              eq(projectTable.workspaceId, workspaceId),
-            ),
-          )
-          .limit(1);
+        const lockedParent = await lockTaskRow(tx, parentTaskId);
 
-        if (!parentTask) {
+        if (!lockedParent || lockedParent.workspaceId !== workspaceId) {
           throw new HTTPException(404, {
             message: "Parent task not found",
           });
         }
+        parentTask = {
+          id: lockedParent.before.id,
+          projectId: lockedParent.before.projectId,
+          visibility: lockedParent.before.visibility,
+        };
 
         // An internal parent forces the new subtask internal regardless of
         // the project default or any explicit `visibility` in the body --
