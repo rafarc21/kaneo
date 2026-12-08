@@ -1771,6 +1771,19 @@ describe.each(["github", "gitea", "gitlab"] as const)(
       const links = await db.query.externalLinkTable.findMany();
       expect(links).toHaveLength(1);
       expect(links[0]!.externalId).toBe("99");
+      // Imported tasks default to internal per spec, and the webhook's own
+      // canSyncTask check already paused the link's sync filter for that
+      // reason. Staff review both unhides the task and resumes the paused
+      // filter (the resume flow itself is covered elsewhere), so apply
+      // both effects directly here rather than assuming the webhook
+      // import granted shared, sync-eligible status on its own.
+      await db
+        .update(schema.taskTable)
+        .set({ visibility: "shared" })
+        .where(eq(schema.taskTable.id, links[0]!.taskId));
+      await updateExternalLink(links[0]!.id, {
+        metadata: { syncFilterPaused: false },
+      });
       expect(await canSyncTask(links[0]!.taskId, f.integration.id)).toBe(true);
       expect(
         await db.query.taskTable.findMany({

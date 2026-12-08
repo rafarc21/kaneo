@@ -150,9 +150,6 @@ export async function handleGitlabIssueOpened(
           columnId: targetColumn?.id ?? null,
           priority: priority ?? "low",
           number: nextTaskNumber,
-          // The issue already lives in the external repository, so the
-          // task it mirrors stays shared and sync-eligible.
-          visibility: "shared",
         })
         .returning();
       if (!task) throw new Error("Failed to create task from gitlab issue");

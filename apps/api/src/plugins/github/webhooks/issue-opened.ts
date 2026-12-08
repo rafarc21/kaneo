@@ -130,9 +130,6 @@ export async function handleIssueOpened(
           columnId: targetColumn?.id ?? null,
           priority: priority ?? "low",
           number,
-          // The issue already lives in the external repository, so the
-          // task it mirrors stays shared and sync-eligible.
-          visibility: "shared",
         })
         .returning();
       if (!task) throw new Error("Failed to create task from GitHub issue");
