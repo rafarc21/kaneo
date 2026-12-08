@@ -18,6 +18,7 @@ import {
   shutdownWebSocketAdapter,
 } from "../../apps/api/src/ws";
 import { resetTestDatabase } from "./helpers/database";
+import { createProjectFixture } from "./helpers/fixtures";
 import { createVisibilityWorkspace } from "./helpers/visibility/create-visibility-workspace";
 
 // Real sockets, same harness as websocket-security.test.ts: a bundled
@@ -205,6 +206,44 @@ describe("visibility: realtime project broadcasts", () => {
     const parsed = JSON.parse((await staffMessage)[0].toString());
     expect(parsed.type).toBe("COMMENT_UPDATED");
     expect(parsed.commentVisibility).toBe("internal");
+    expect(leaked).not.toHaveBeenCalled();
+  });
+
+  it("TASK_MOVED carries the task's visibility so client sockets don't leak internal moves", async () => {
+    const { ctx, staffHeaders, clientHeaders } = await setUpRealtimeWorkspace();
+    // moveTask requires a different destination project in the same
+    // workspace; the client's socket stays on `ctx.project`, so the
+    // fromProjectId broadcast there is what must stay filtered.
+    const { project: destinationProject } = await createProjectFixture({
+      workspaceId: ctx.workspace.id,
+    });
+
+    // A distinct windowId keeps staff's own observing socket from being
+    // excluded as "the initiating window" of its own move below.
+    const staff = await connect(
+      `${ctx.project.id}?windowId=observer`,
+      staffHeaders,
+    );
+    const client = await connect(ctx.project.id, clientHeaders);
+    expect(staff.status).toBe(101);
+    expect(client.status).toBe(101);
+
+    const leaked = vi.fn();
+    client.socket.on("message", leaked);
+
+    const res = await ctx.asStaff(`/task/move/${ctx.internalTask.id}`, {
+      method: "PUT",
+      body: {
+        destinationProjectId: destinationProject.id,
+      },
+    });
+    expect(res.status).toBe(200);
+
+    const staffMessage = once(staff.socket, "message");
+    const parsed = JSON.parse((await staffMessage)[0].toString());
+    expect(parsed.type).toBe("TASK_MOVED");
+    expect(parsed.taskId).toBe(ctx.internalTask.id);
+    expect(parsed.taskVisibility).toBe("internal");
     expect(leaked).not.toHaveBeenCalled();
   });
 

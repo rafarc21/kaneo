@@ -1127,14 +1127,29 @@ subscribeToEvent<{
 }>("task.moved", async (data) => {
   const { fromProjectId, initiatorId, toProjectId, taskId } = data;
 
+  // Resolved fresh, same as every other task broadcast -- the destination
+  // project's socket (and the source project's, for the task's final
+  // moments there) must never carry an internal task's id to a non-reader.
+  const isInternalTask = (await currentTaskVisibility(taskId)) === "internal";
+
   broadcastToProject(
     toProjectId,
-    { type: "TASK_MOVED", projectId: toProjectId, taskId },
+    {
+      type: "TASK_MOVED",
+      projectId: toProjectId,
+      taskId,
+      ...(isInternalTask ? { taskVisibility: "internal" as const } : {}),
+    },
     initiatorId,
   );
   broadcastToProject(
     fromProjectId,
-    { type: "TASK_MOVED", projectId: fromProjectId, taskId },
+    {
+      type: "TASK_MOVED",
+      projectId: fromProjectId,
+      taskId,
+      ...(isInternalTask ? { taskVisibility: "internal" as const } : {}),
+    },
     initiatorId,
   );
   refreshParentBoards(await getSubtaskParentProjects([taskId]), toProjectId);
