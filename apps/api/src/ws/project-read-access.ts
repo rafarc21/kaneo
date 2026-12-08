@@ -26,6 +26,10 @@ export async function getProjectReadAccess(
       apiKeys,
       internalTaskReaders: new Set<string>(),
       internalCommentReaders: new Set<string>(),
+      apiKeyInternalAccess: new Map<
+        string,
+        { tasks: boolean; comments: boolean }
+      >(),
     };
 
   const roleNames = [
@@ -72,6 +76,14 @@ export async function getProjectReadAccess(
       recipients.flatMap((conn) => (conn.apiKeyId ? [conn.apiKeyId] : [])),
     ),
   ];
+  // Per-key read_internal scope, independent of the owning user's role: a
+  // scoped key missing `read_internal` must cap what its own connection can
+  // see even when the underlying user (e.g. an owner) would otherwise be
+  // granted it by role. An unscoped key (`permissions` null) carries no cap.
+  const apiKeyInternalAccess = new Map<
+    string,
+    { tasks: boolean; comments: boolean }
+  >();
   if (apiKeyIds.length) {
     const keys = await db
       .select({
@@ -99,6 +111,11 @@ export async function getProjectReadAccess(
         (!permissions || satisfies(permissions, PROJECT_READ_PERMISSIONS))
       ) {
         apiKeys.set(key.id, owner);
+        apiKeyInternalAccess.set(key.id, {
+          tasks: !permissions || satisfies(permissions, TASK_READ_INTERNAL),
+          comments:
+            !permissions || satisfies(permissions, COMMENT_READ_INTERNAL),
+        });
       }
     }
   }
@@ -111,5 +128,11 @@ export async function getProjectReadAccess(
     filterInternalReaders(workspaceId, readers, COMMENT_READ_INTERNAL),
   ]);
 
-  return { readers, apiKeys, internalTaskReaders, internalCommentReaders };
+  return {
+    readers,
+    apiKeys,
+    internalTaskReaders,
+    internalCommentReaders,
+    apiKeyInternalAccess,
+  };
 }

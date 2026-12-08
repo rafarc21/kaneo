@@ -728,6 +728,7 @@ const authorizationLookups = new Map<
     apiKeys: Map<string, string>;
     internalTaskReaders: Set<string>;
     internalCommentReaders: Set<string>;
+    apiKeyInternalAccess: Map<string, { tasks: boolean; comments: boolean }>;
   } | null>
 >();
 function currentBroadcastAccess(
@@ -764,6 +765,10 @@ function currentBroadcastAccess(
       let apiKeys = new Map<string, string>();
       let internalTaskReaders = new Set<string>();
       let internalCommentReaders = new Set<string>();
+      let apiKeyInternalAccess = new Map<
+        string,
+        { tasks: boolean; comments: boolean }
+      >();
       // An archived workspace has no readers: leaving `members` empty closes
       // any socket a missed revocation left open.
       if (workspaceId && !archived) {
@@ -787,8 +792,13 @@ function currentBroadcastAccess(
           restricted = new Set(
             userIds.filter((userId) => !permitted.has(userId)),
           );
-          ({ readers, apiKeys, internalTaskReaders, internalCommentReaders } =
-            await getProjectReadAccess(workspaceId, recipients, rows));
+          ({
+            readers,
+            apiKeys,
+            internalTaskReaders,
+            internalCommentReaders,
+            apiKeyInternalAccess,
+          } = await getProjectReadAccess(workspaceId, recipients, rows));
           const nonmembers = userIds.filter((userId) => !members.has(userId));
           if (nonmembers.length > 0) {
             const admins = await db
@@ -816,6 +826,7 @@ function currentBroadcastAccess(
         apiKeys,
         internalTaskReaders,
         internalCommentReaders,
+        apiKeyInternalAccess,
       };
     })().finally(() => authorizationLookups.delete(key));
     authorizationLookups.set(key, pending);
@@ -851,6 +862,7 @@ async function deliverToLocalConnections(
     apiKeys,
     internalTaskReaders,
     internalCommentReaders,
+    apiKeyInternalAccess,
   } = access;
   // Most broadcasts carry no visibility fields at all, so most flushes can
   // still share one stringified payload; only messages that need per-
@@ -889,9 +901,20 @@ async function deliverToLocalConnections(
     if (excludeInitiatorId && conn.initiatorId === excludeInitiatorId) continue;
     let toSend = payload;
     if (toSend === null) {
+      // A connection scoped by an API key must never see more than its own
+      // key's grants, even when the underlying user's role would otherwise
+      // qualify (e.g. an owner connected through a key missing
+      // `read_internal`). Cookie/session connections have no key to cap them.
+      const keyScope = conn.apiKeyId
+        ? apiKeyInternalAccess.get(conn.apiKeyId)
+        : undefined;
       const filtered = messageForRecipient(message, {
-        tasks: internalTaskReaders.has(conn.userId),
-        comments: internalCommentReaders.has(conn.userId),
+        tasks:
+          internalTaskReaders.has(conn.userId) &&
+          (!conn.apiKeyId || keyScope?.tasks === true),
+        comments:
+          internalCommentReaders.has(conn.userId) &&
+          (!conn.apiKeyId || keyScope?.comments === true),
       });
       if (!filtered) continue;
       toSend = JSON.stringify(filtered);
