@@ -14,6 +14,7 @@ import {
   type VisibilityAccess,
 } from "../../visibility/visibility-access";
 import { visibleActivityCondition } from "../../visibility/visible-activity-condition";
+import { visibleTaskCondition } from "../../visibility/visible-task-condition";
 import { commentExcerpt } from "../comment-excerpt";
 
 export const WORKSPACE_ACTIVITY_LIMIT = 20;
@@ -76,6 +77,7 @@ async function getWorkspaceActivities(
         isNull(projectTable.archivedAt),
         gte(activityTable.createdAt, since),
         visibleActivityCondition(access),
+        visibleTaskCondition(access, taskTable.visibility),
       ),
     )
     .orderBy(desc(activityTable.createdAt), desc(activityTable.id))
