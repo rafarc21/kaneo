@@ -228,6 +228,72 @@ describe("visibility round-3: task-relation writes", () => {
   });
 });
 
+// Round-4 security review (issue #12), finding 3: round-3 made both the
+// hidden and genuinely-missing cases 404, but left the error MESSAGE text
+// different between them ("Source task not found"/"Target task not found"
+// for missing vs "Source or target task not found" for hidden) -- an
+// observable difference in the response body is itself an existence oracle,
+// even with identical status codes. Uses the `editor` role (task:update,
+// no read_internal) rather than `client` so a 403 for missing task:update
+// never masks the comparison.
+describe("visibility round-4: task-relation existence oracle (issue #12 #3)", () => {
+  it("creating a relation responds identically whether the target is hidden or genuinely missing", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const asEditor = await createEditor(ctx);
+
+    const hidden = await asEditor("/task-relation", {
+      method: "POST",
+      body: {
+        sourceTaskId: ctx.sharedTask.id,
+        targetTaskId: ctx.internalTask.id,
+        relationType: "related",
+      },
+    });
+    const missing = await asEditor("/task-relation", {
+      method: "POST",
+      body: {
+        sourceTaskId: ctx.sharedTask.id,
+        targetTaskId: `task-${randomUUID()}`,
+        relationType: "related",
+      },
+    });
+
+    expect(hidden.status).toBe(404);
+    expect(missing.status).toBe(hidden.status);
+    const hiddenBody = await hidden.text();
+    expect(await missing.text()).toBe(hiddenBody);
+    expectNoInternal(hiddenBody, ctx);
+  });
+
+  it("creating a relation responds identically whether the source is hidden or genuinely missing", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const asEditor = await createEditor(ctx);
+
+    const hidden = await asEditor("/task-relation", {
+      method: "POST",
+      body: {
+        sourceTaskId: ctx.internalTask.id,
+        targetTaskId: ctx.sharedTask.id,
+        relationType: "related",
+      },
+    });
+    const missing = await asEditor("/task-relation", {
+      method: "POST",
+      body: {
+        sourceTaskId: `task-${randomUUID()}`,
+        targetTaskId: ctx.sharedTask.id,
+        relationType: "related",
+      },
+    });
+
+    expect(hidden.status).toBe(404);
+    expect(missing.status).toBe(hidden.status);
+    const hiddenBody = await hidden.text();
+    expect(await missing.text()).toBe(hiddenBody);
+    expectNoInternal(hiddenBody, ctx);
+  });
+});
+
 // Round-3 security review (issue #10), finding 5: the comment resource's
 // scope lookup checked the comment's own visibility but never the owning
 // task's, so a comment marked `shared` on an `internal` task was fully
@@ -273,54 +339,54 @@ describe("visibility round-3: comment writes", () => {
 // a status-matched "expected" snapshot comparison could leak a false
 // board-changed 409, and a label could be created/attached targeting a
 // hidden task id just by supplying it in the body.
-describe("visibility round-3: reorder and label writes", () => {
-  // task:update + label:create/update but no read_internal -- distinct
-  // from `client` (which holds neither task:update nor label:create/
-  // update, so it 403s on these routes before the visibility check ever
-  // runs) and from `staff` (which holds read_internal, so an internal id
-  // is legitimately visible to it). Needed to isolate the visibility
-  // check from unrelated permission checks.
-  async function createEditor(
-    ctx: Awaited<ReturnType<typeof createVisibilityWorkspace>>,
-  ) {
-    const editorId = `user-${randomUUID()}`;
-    const [editor] = await db
-      .insert(schema.userTable)
-      .values({
-        id: editorId,
-        email: `${editorId}@example.com`,
-        emailVerified: true,
-        name: "Visibility Editor",
-      })
-      .returning();
-    await db.insert(schema.workspaceUserTable).values({
-      workspaceId: ctx.workspace.id,
-      userId: editor.id,
-      role: "editor",
-      joinedAt: new Date(),
+// task:update + label:create/update but no read_internal -- distinct from
+// `client` (which holds neither task:update nor label:create/update, so it
+// 403s on these routes before the visibility check ever runs) and from
+// `staff` (which holds read_internal, so an internal id is legitimately
+// visible to it). Needed to isolate the visibility check from unrelated
+// permission checks.
+async function createEditor(
+  ctx: Awaited<ReturnType<typeof createVisibilityWorkspace>>,
+) {
+  const editorId = `user-${randomUUID()}`;
+  const [editor] = await db
+    .insert(schema.userTable)
+    .values({
+      id: editorId,
+      email: `${editorId}@example.com`,
+      emailVerified: true,
+      name: "Visibility Editor",
+    })
+    .returning();
+  await db.insert(schema.workspaceUserTable).values({
+    workspaceId: ctx.workspace.id,
+    userId: editor.id,
+    role: "editor",
+    joinedAt: new Date(),
+  });
+  const permission: PermissionMap = {
+    workspace: ["read"],
+    project: ["read"],
+    task: ["read", "update"],
+    label: ["read", "create", "update"],
+  };
+  await db.insert(schema.workspaceRoleTable).values({
+    workspaceId: ctx.workspace.id,
+    role: "editor",
+    permission: JSON.stringify(permission),
+  });
+  const { app } = createApp();
+  return (path: string, init: { method?: string; body?: unknown } = {}) => {
+    mockAuthenticatedSession(editor);
+    return app.request(`/api${path}`, {
+      method: init.method ?? "GET",
+      headers: { "content-type": "application/json" },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
     });
-    const permission: PermissionMap = {
-      workspace: ["read"],
-      project: ["read"],
-      task: ["read", "update"],
-      label: ["read", "create", "update"],
-    };
-    await db.insert(schema.workspaceRoleTable).values({
-      workspaceId: ctx.workspace.id,
-      role: "editor",
-      permission: JSON.stringify(permission),
-    });
-    const { app } = createApp();
-    return (path: string, init: { method?: string; body?: unknown } = {}) => {
-      mockAuthenticatedSession(editor);
-      return app.request(`/api${path}`, {
-        method: init.method ?? "GET",
-        headers: { "content-type": "application/json" },
-        body: init.body === undefined ? undefined : JSON.stringify(init.body),
-      });
-    };
-  }
+  };
+}
 
+describe("visibility round-3: reorder and label writes", () => {
   it("excludes a hidden task id from reorder instead of moving it or exposing it through a different status code", async () => {
     const ctx = await createVisibilityWorkspace();
     const asEditor = await createEditor(ctx);
@@ -417,5 +483,47 @@ describe("visibility round-3: reorder and label writes", () => {
       ),
     });
     expect(created).toBeUndefined();
+  });
+});
+
+// Round-4 security review (issue #12), finding 3: a hidden task id in a bulk
+// update's id list correctly 404s the whole batch, but a genuinely
+// nonexistent id mixed into an otherwise-valid batch was silently dropped
+// and the request succeeded (200) for the rest -- letting a caller tell
+// "exists but hidden" apart from "never existed" by comparing the two.
+describe("visibility round-4: bulk update existence oracle (issue #12 #3)", () => {
+  it("responds identically to a hidden id and a genuinely nonexistent id in the same batch", async () => {
+    const ctx = await createVisibilityWorkspace();
+    const before = await db.query.taskTable.findFirst({
+      where: eq(schema.taskTable.id, ctx.sharedTask.id),
+    });
+
+    const hidden = await ctx.asClient("/task/bulk", {
+      method: "PATCH",
+      body: {
+        taskIds: [ctx.sharedTask.id, ctx.internalTask.id],
+        operation: "updatePriority",
+        value: "high",
+      },
+    });
+    const missing = await ctx.asClient("/task/bulk", {
+      method: "PATCH",
+      body: {
+        taskIds: [ctx.sharedTask.id, `task-${randomUUID()}`],
+        operation: "updatePriority",
+        value: "high",
+      },
+    });
+
+    expect(hidden.status).toBe(404);
+    expect(missing.status).toBe(hidden.status);
+    const hiddenBody = await hidden.text();
+    expect(await missing.text()).toBe(hiddenBody);
+    expectNoInternal(hiddenBody, ctx);
+
+    const refreshedShared = await db.query.taskTable.findFirst({
+      where: eq(schema.taskTable.id, ctx.sharedTask.id),
+    });
+    expect(refreshedShared?.priority).toBe(before?.priority);
   });
 });

@@ -71,13 +71,19 @@ async function scopeToSourceTask(c: Context, next: Next) {
   const targetTaskId =
     typeof body?.targetTaskId === "string" ? body.targetTaskId : null;
 
+  // The message is identical whether the source is missing entirely or
+  // exists but is hidden (see the target check below) -- a caller must not
+  // be able to tell "never existed" apart from "exists but you can't see
+  // it" by comparing error text.
   const scope = await scopeOfTask(sourceTaskId);
   if (!scope) {
-    throw new HTTPException(404, { message: "Source task not found" });
+    throw new HTTPException(404, {
+      message: "Source or target task not found",
+    });
   }
 
   await validateWorkspaceAccess(userId, scope.workspaceId, undefined, {
-    notFoundMessage: "Source task not found",
+    notFoundMessage: "Source or target task not found",
   });
   await assertProjectAccess(userId, scope.projectId);
   c.set("workspaceId", scope.workspaceId);

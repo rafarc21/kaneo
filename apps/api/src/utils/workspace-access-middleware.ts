@@ -133,6 +133,7 @@ export function workspaceAccessMiddleware(
             notFoundMessage = TASKS_NOT_FOUND;
             const tasks = await db
               .select({
+                id: schema.taskTable.id,
                 workspaceId: schema.projectTable.workspaceId,
                 projectId: schema.projectTable.id,
                 taskVisibility: schema.taskTable.visibility,
@@ -147,6 +148,15 @@ export function workspaceAccessMiddleware(
               ...new Set(tasks.map((task) => task.workspaceId)),
             ];
             if (workspaceIds.length === 0) {
+              throw new HTTPException(404, { message: notFoundMessage });
+            }
+            // A genuinely nonexistent id mixed into an otherwise-valid batch
+            // must 404 the whole request exactly like a hidden id does --
+            // otherwise comparing "all tasks found" (200) against "one
+            // hidden" (404) lets a caller tell a hidden task apart from one
+            // that never existed.
+            const foundIds = new Set(tasks.map((task) => task.id));
+            if (new Set(taskIds).size !== foundIds.size) {
               throw new HTTPException(404, { message: notFoundMessage });
             }
             if (workspaceIds.length > 1) {

@@ -1308,7 +1308,16 @@ for (const eventName of taskUpdateEvents) {
     // broadcast for it must. Only "internal" is ever attached -- "shared"
     // (the overwhelming majority) stays unmarked so the delivery loop's fast,
     // unfiltered path still covers it.
-    const isInternalTask = (await currentTaskVisibility(taskId)) === "internal";
+    //
+    // A relation broadcast also carries `targetTaskId`, a second task id the
+    // taskId-only check above never covered -- a shared source related to an
+    // internal target still leaked the target's id to non-readers. Check it
+    // too, same as the source.
+    const isInternalTask =
+      (await currentTaskVisibility(taskId)) === "internal" ||
+      (data.targetTaskId
+        ? (await currentTaskVisibility(data.targetTaskId)) === "internal"
+        : false);
     const isInternalComment =
       type === "COMMENT_UPDATED" && data.visibility === "internal";
 

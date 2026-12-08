@@ -308,6 +308,45 @@ describe("visibility: realtime project broadcasts", () => {
     expect(leaked).not.toHaveBeenCalled();
   });
 
+  // Round-4 security review (issue #12), finding 3: the broadcast's
+  // `taskVisibility` was resolved from the source task only, so a relation
+  // whose *target* was internal (and source shared) carried the internal
+  // target's id to every socket on the source's board unfiltered -- a
+  // non-reader could learn an internal task exists and what it relates to.
+  it("TASK_RELATION_UPDATED carries the target's visibility so client sockets don't leak an internal target", async () => {
+    const { ctx, staffHeaders, clientHeaders } = await setUpRealtimeWorkspace();
+
+    // A distinct windowId keeps staff's own observing socket from being
+    // excluded as "the initiating window" of its own relation create below.
+    const staff = await connect(
+      `${ctx.project.id}?windowId=observer`,
+      staffHeaders,
+    );
+    const client = await connect(ctx.project.id, clientHeaders);
+    expect(staff.status).toBe(101);
+    expect(client.status).toBe(101);
+
+    const leaked = vi.fn();
+    client.socket.on("message", leaked);
+
+    const res = await ctx.asStaff("/task-relation", {
+      method: "POST",
+      body: {
+        sourceTaskId: ctx.sharedTask.id,
+        targetTaskId: ctx.internalTask.id,
+        relationType: "related",
+      },
+    });
+    expect(res.status).toBe(200);
+
+    const staffMessage = once(staff.socket, "message");
+    const parsed = JSON.parse((await staffMessage)[0].toString());
+    expect(parsed.type).toBe("TASK_RELATION_UPDATED");
+    expect(parsed.targetTaskId).toBe(ctx.internalTask.id);
+    expect(parsed.taskVisibility).toBe("internal");
+    expect(leaked).not.toHaveBeenCalled();
+  });
+
   it("reorder payload strips internal ids for client", async () => {
     const { ctx, staffHeaders, clientHeaders } = await setUpRealtimeWorkspace();
 

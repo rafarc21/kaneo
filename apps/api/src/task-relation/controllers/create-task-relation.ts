@@ -46,6 +46,12 @@ async function createTaskRelation({
       )
       .orderBy(projectTable.id)
       .for("share");
+    // Locked (not a plain read) because this transaction's subtask-
+    // inheritance check below acts on `sourceTask.visibility`. Without the
+    // lock, a concurrent `PUT /task/visibility/:id` on this same source task
+    // could commit a flip in between this read and this transaction's
+    // commit, and this transaction would still act on the stale
+    // pre-flip value it already read.
     const [sourceTask] = await tx
       .select({
         id: taskTable.id,
@@ -61,10 +67,17 @@ async function createTaskRelation({
           eq(projectTable.workspaceId, workspaceId),
         ),
       )
-      .limit(1);
+      .limit(1)
+      .for("update", { of: taskTable });
 
     if (!sourceTask) {
-      throw new HTTPException(404, { message: "Source task not found" });
+      // Identical to the target-missing message below -- the middleware
+      // ahead of this controller already unifies the hidden-vs-missing
+      // text for source and target; this is unreachable except through a
+      // TOCTOU race, but must not reintroduce a distinct message if it is.
+      throw new HTTPException(404, {
+        message: "Source or target task not found",
+      });
     }
 
     const [targetTask] = await tx
@@ -84,7 +97,12 @@ async function createTaskRelation({
       .limit(1);
 
     if (!targetTask) {
-      throw new HTTPException(404, { message: "Target task not found" });
+      // A genuinely nonexistent target must read identically to a hidden
+      // one (round-4 security review, issue #12, finding 3) -- otherwise
+      // the two cases are distinguishable by error text alone.
+      throw new HTTPException(404, {
+        message: "Source or target task not found",
+      });
     }
 
     await assertProjectAccess(userId, targetTask.projectId);
