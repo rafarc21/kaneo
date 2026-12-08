@@ -67,18 +67,16 @@ export async function authorizeAssetAccess(
     if (!identity) {
       throw new HTTPException(404, { message: "Asset not found" });
     }
-    return authorizeIdentifiedAssetAccess(c, asset, identity);
+    return authorizeIdentifiedAssetAccess(asset, identity);
   }
 
   return authorizeIdentifiedAssetAccess(
-    c,
     asset,
     await resolveAssetBearerOrCookie(c),
   );
 }
 
 async function authorizeIdentifiedAssetAccess(
-  c: Context,
   asset: AssetAccessTarget,
   identity: {
     userId: string;
