@@ -40,11 +40,15 @@ async function bulkUpdateTasks({
   operation,
   value,
   userId,
+  // Fail closed: a caller that forgets to resolve the request's visibility
+  // access never gets to copy an internal task's label onto another task.
+  canReadInternal = false,
 }: {
   taskIds: string[];
   operation: BulkOperation;
   value?: string | null;
   userId: string;
+  canReadInternal?: boolean;
 }) {
   const tasks = await db
     .select({
@@ -379,6 +383,22 @@ async function bulkUpdateTasks({
               throw new HTTPException(400, {
                 message: "Label and tasks must belong to the same workspace",
               });
+            }
+
+            // A label attached to a task carries that task's name/color
+            // along with it. Without this check, a caller lacking
+            // task:read_internal could source an internal task's label by
+            // its id and have its name/color copied onto tasks they can
+            // see -- the same leak the label controllers already close by
+            // 404ing a hidden source task the same as a missing one.
+            if (label.taskId) {
+              const sourceTask = await tx.query.taskTable.findFirst({
+                where: eq(taskTable.id, label.taskId),
+                columns: { visibility: true },
+              });
+              if (sourceTask?.visibility === "internal" && !canReadInternal) {
+                throw new HTTPException(404, { message: "Label not found" });
+              }
             }
 
             const insertedTasks: typeof tasks = [];

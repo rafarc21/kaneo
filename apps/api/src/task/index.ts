@@ -977,6 +977,7 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       operation,
       value,
       userId,
+      canReadInternal: (await resolveVisibilityAccess(c)).tasks,
     });
 
     return c.json(result, 200);
