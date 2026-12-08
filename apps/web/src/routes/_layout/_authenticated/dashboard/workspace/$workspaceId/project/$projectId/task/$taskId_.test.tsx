@@ -185,6 +185,7 @@ vi.mock("@/hooks/use-workspace-permission", () => ({
     canUpdateProjects: () => false,
     canUpdateLabels: () => true,
     canReadInternalTasks: () => false,
+    canReadInternalComments: () => false,
     isCheckingPermissions: false,
   }),
 }));
