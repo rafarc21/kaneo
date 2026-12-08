@@ -15,21 +15,31 @@ import { INTERNAL_EVENT_NAMES, mapInternalEvent } from "./map-internal-event";
 let started = false;
 
 // Every mapped event except `project.moved` carries a `taskId`; pull it
-// (and a comment's `visibility`, when present) straight off the raw payload
-// so the internal check runs before `mapInternalEvent`, not after.
-function taskVisibilityFromRawEvent(data: unknown): {
+// straight off the raw payload so the internal check runs before
+// `mapInternalEvent`, not after. The raw `visibility` key means two
+// different things depending on the event: for `task.deleted` it is the
+// task's own (pre-delete-captured) visibility, safe to trust directly; for
+// every other event (e.g. a comment's `visibility`) it must only short-
+// circuit the "internal" case and otherwise fall through to a DB lookup of
+// the task's own visibility.
+function taskVisibilityFromRawEvent(
+  name: string,
+  data: unknown,
+): {
   taskId: string;
+  visibility?: Visibility | null;
   commentVisibility?: Visibility | null;
 } | null {
   if (typeof data !== "object" || data === null) return null;
   const record = data as Record<string, unknown>;
   const taskId = record.taskId;
   if (typeof taskId !== "string") return null;
-  const commentVisibility =
+  const rawVisibility =
     typeof record.visibility === "string"
       ? (record.visibility as Visibility)
       : undefined;
-  return { taskId, commentVisibility };
+  if (name === "task.deleted") return { taskId, visibility: rawVisibility };
+  return { taskId, commentVisibility: rawVisibility };
 }
 
 export async function bridgeInternalEvent(
@@ -39,7 +49,7 @@ export async function bridgeInternalEvent(
   // Drop internal task/comment events before they reach `mapInternalEvent`:
   // the plugin-host bridge has no way to claw an event back once a plugin
   // has seen it, so the guard must run first, not after mapping.
-  const taskEvent = taskVisibilityFromRawEvent(data);
+  const taskEvent = taskVisibilityFromRawEvent(name, data);
   if (taskEvent && !(await outboundAllowed(taskEvent))) return;
 
   const mapped = mapInternalEvent(name, data);

@@ -56,6 +56,7 @@ async function bulkUpdateTasks({
       userId: taskTable.userId,
       dueDate: taskTable.dueDate,
       workspaceId: projectTable.workspaceId,
+      visibility: taskTable.visibility,
     })
     .from(taskTable)
     .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
@@ -347,6 +348,9 @@ async function bulkUpdateTasks({
           projectId: task.projectId,
           userId,
           title: task.title,
+          // Captured before the transaction above deleted the row —
+          // `outboundAllowed` can no longer look this up by id once gone.
+          visibility: task.visibility,
         });
       }
       await publishEvent("subtask-parents.refresh", {

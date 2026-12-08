@@ -158,8 +158,15 @@ export function initializeEventSubscriptions(): void {
     userId: string | null;
     title: string;
     projectId: string;
+    visibility?: Visibility | null;
   }>("task.deleted", async (data) => {
-    if (!(await outboundAllowed({ taskId: data.taskId }))) return;
+    if (
+      !(await outboundAllowed({
+        taskId: data.taskId,
+        visibility: data.visibility,
+      }))
+    )
+      return;
     await broadcastTaskDeleted({
       taskId: data.taskId,
       projectId: data.projectId,

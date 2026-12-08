@@ -1,3 +1,5 @@
+import { randomUUID } from "node:crypto";
+import { and, eq } from "drizzle-orm";
 import {
   beforeAll,
   beforeEach,
@@ -38,13 +40,64 @@ beforeEach(async () => {
   vi.mocked(postToGenericWebhook).mockClear();
 });
 
-async function addGenericWebhook(projectId: string) {
+async function addGenericWebhook(
+  projectId: string,
+  events?: Record<string, boolean>,
+) {
   await db.insert(schema.integrationTable).values({
     projectId,
     type: "generic-webhook",
     isActive: true,
-    config: JSON.stringify({ webhookUrl: "https://example.com/hooks/kaneo" }),
+    config: JSON.stringify({
+      webhookUrl: "https://example.com/hooks/kaneo",
+      ...(events ? { events } : {}),
+    }),
   });
+}
+
+async function createTaskViaApi(
+  ctx: Awaited<ReturnType<typeof createVisibilityWorkspace>>,
+  title: string,
+  visibility: "shared" | "internal",
+) {
+  const res = await ctx.asStaff(`/task/${ctx.project.id}`, {
+    method: "POST",
+    body: {
+      title,
+      description: "",
+      priority: "no-priority",
+      status: "to-do",
+      visibility,
+    },
+  });
+  expect(res.status).toBe(200);
+  return (await res.json()) as { id: string };
+}
+
+// `task.deleted` is published fire-and-forget (no `waitForHandlers`), so the
+// subscriber chain (outboundAllowed's DB lookup -> getActiveIntegrations ->
+// the plugin's webhook send) finishes a tick or two after the HTTP response.
+// Give it a moment to settle before asserting on the stub.
+async function flushOutboundEvents() {
+  await new Promise((resolve) => setTimeout(resolve, 150));
+}
+
+// `task:delete` is above the fixture's default "member" role; promote the
+// staff member to "admin" (the fixture never seeds a `workspaceRoleTable`
+// row for it, so `roleStatements` falls back to the built-in `admin`
+// statements, same as it already does for "member").
+async function promoteStaffToAdmin(
+  ctx: Awaited<ReturnType<typeof createVisibilityWorkspace>>,
+) {
+  await db
+    .update(schema.workspaceUserTable)
+    .set({ role: "admin" })
+    .where(
+      and(
+        eq(schema.workspaceUserTable.workspaceId, ctx.workspace.id),
+        eq(schema.workspaceUserTable.userId, ctx.staff.id),
+      ),
+    );
 }
 
 describe("visibility: outbound integrations", () => {
@@ -83,6 +136,76 @@ describe("visibility: outbound integrations", () => {
       { waitForHandlers: true },
     );
     expect(postToGenericWebhook).toHaveBeenCalledTimes(1);
+  });
+
+  it("generic webhook does not leak an internal task's title on delete", async () => {
+    const ctx = await createVisibilityWorkspace();
+    await addGenericWebhook(ctx.project.id, {
+      taskDeleted: true,
+      taskCreated: false,
+    });
+    await promoteStaffToAdmin(ctx);
+
+    const internalTask = await createTaskViaApi(
+      ctx,
+      `INTERNAL-DELETE-${randomUUID()}`,
+      "internal",
+    );
+
+    const deleteInternalRes = await ctx.asStaff(`/task/${internalTask.id}`, {
+      method: "DELETE",
+    });
+    expect(deleteInternalRes.status).toBe(200);
+    await flushOutboundEvents();
+    // Real RED check: the task row is gone by the time `task.deleted` fires,
+    // so without the pre-delete-captured visibility this call fires anyway.
+    expect(postToGenericWebhook).not.toHaveBeenCalled();
+
+    const sharedTitle = `SHARED-DELETE-${randomUUID()}`;
+    const sharedTask = await createTaskViaApi(ctx, sharedTitle, "shared");
+
+    const deleteSharedRes = await ctx.asStaff(`/task/${sharedTask.id}`, {
+      method: "DELETE",
+    });
+    expect(deleteSharedRes.status).toBe(200);
+    await flushOutboundEvents();
+    // Control: a real, non-vacuous outbound send fires for an ordinary
+    // (shared) task's deletion, proving the stub and fixture actually work.
+    expect(postToGenericWebhook).toHaveBeenCalledTimes(1);
+    const [, payload] = vi.mocked(postToGenericWebhook).mock.calls[0]!;
+    expect(JSON.stringify(payload)).toContain(sharedTitle);
+  });
+
+  it("generic webhook does not leak an internal task's title on bulk delete", async () => {
+    const ctx = await createVisibilityWorkspace();
+    await addGenericWebhook(ctx.project.id, {
+      taskDeleted: true,
+      taskCreated: false,
+    });
+    await promoteStaffToAdmin(ctx);
+
+    const internalTask = await createTaskViaApi(
+      ctx,
+      `INTERNAL-BULK-DELETE-${randomUUID()}`,
+      "internal",
+    );
+    const sharedTitle = `SHARED-BULK-DELETE-${randomUUID()}`;
+    const sharedTask = await createTaskViaApi(ctx, sharedTitle, "shared");
+
+    const bulkRes = await ctx.asStaff("/task/bulk", {
+      method: "PATCH",
+      body: {
+        taskIds: [internalTask.id, sharedTask.id],
+        operation: "delete",
+      },
+    });
+    expect(bulkRes.status).toBe(200);
+    await flushOutboundEvents();
+    // Exactly one outbound send: the shared task's deletion, never the
+    // internal task's.
+    expect(postToGenericWebhook).toHaveBeenCalledTimes(1);
+    const [, payload] = vi.mocked(postToGenericWebhook).mock.calls[0]!;
+    expect(JSON.stringify(payload)).toContain(sharedTitle);
   });
 
   it("generic webhook skips internal comments", async () => {
