@@ -18,6 +18,7 @@ async function markAllNotificationsAsRead(
     apiKeyPermissions,
     workspaceId,
     notificationTable.eventData,
+    notificationTable.type,
   );
   await db
     .update(notificationTable)

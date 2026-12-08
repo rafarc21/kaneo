@@ -43,6 +43,14 @@ function mergeRequired(
 // `internalCommentWorkspaceIds`. Both are re-evaluated on every call, so a
 // task or comment that flips internal after the notification was created
 // drops out of the list without the row itself being touched.
+//
+// `notificationType` adds a third: `time_entry_created` notifications need
+// `internalTaskWorkspaceIds` unconditionally, regardless of the task's own
+// visibility (time entries are never client-visible, matching the
+// `extraRequired: TASK_READ_INTERNAL` gate `persistNotification` applies at
+// creation). Without re-checking it here, a recipient who loses
+// `read_internal` after creation would keep seeing it as long as the task
+// itself stayed shared.
 export function notificationResourceAccess(
   userId: string,
   resourceId: string | null | SQLWrapper,
@@ -54,6 +62,7 @@ export function notificationResourceAccess(
     internalCommentWorkspaceIds?: string[];
   },
   eventData?: SQLWrapper,
+  notificationType?: SQLWrapper,
 ) {
   const taskRead = readGrants
     ? inArray(
@@ -79,6 +88,7 @@ export function notificationResourceAccess(
   const commentId = eventData
     ? sql`(${eventData}->>'commentId')`
     : sql`NULL::text`;
+  const type = notificationType ?? sql`NULL::text`;
   return sql<boolean>`(
     (${resourceId}::text IS NULL AND ${resourceType}::text IS NULL)
     OR (${resourceType}::text = 'task' AND EXISTS (
@@ -90,7 +100,13 @@ export function notificationResourceAccess(
         AND notification_workspace.archived_at IS NULL
         AND ${projectAccessCondition(userId, sql`notification_project.id`)}
         AND ${taskRead}
-        AND (notification_task.visibility <> 'internal' OR ${internalTaskRead})
+        AND (
+          (
+            notification_task.visibility <> 'internal'
+            AND COALESCE(${type}::text, '') <> 'time_entry_created'
+          )
+          OR ${internalTaskRead}
+        )
         AND (
           ${commentId}::text IS NULL
           OR ${internalCommentRead}
@@ -124,6 +140,7 @@ export async function notificationReadAccess(
   apiKeyPermissions?: PermissionMap | null,
   workspaceId?: string,
   eventData?: SQLWrapper,
+  notificationType?: SQLWrapper,
 ) {
   const grants = await workspacePermissionGrants(userId, {
     apiKeyPermissions,
@@ -148,6 +165,7 @@ export async function notificationReadAccess(
       ),
     },
     eventData,
+    notificationType,
   );
 }
 

@@ -18,6 +18,7 @@ async function deleteNotification(
     apiKeyPermissions,
     undefined,
     notificationTable.eventData,
+    notificationTable.type,
   );
   const [deleted] = await db
     .delete(notificationTable)

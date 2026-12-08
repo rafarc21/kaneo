@@ -1,7 +1,10 @@
+import { randomUUID } from "node:crypto";
 import { and, eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import db, { schema } from "../../apps/api/src/database";
+import { createApp } from "../../apps/api/src/index";
 import { resolveEmailTask } from "../../apps/api/src/notification-preferences/resolve-email-task";
+import { mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import { createVisibilityWorkspace } from "./helpers/visibility/create-visibility-workspace";
 
@@ -25,6 +28,18 @@ async function notificationsFor(userId: string) {
     .select()
     .from(schema.notificationTable)
     .where(eq(schema.notificationTable.userId, userId));
+}
+
+function requesterFor(user: typeof schema.userTable.$inferSelect) {
+  const { app } = createApp();
+  return (path: string, init: { method?: string; body?: unknown } = {}) => {
+    mockAuthenticatedSession(user);
+    return app.request(`/api${path}`, {
+      method: init.method ?? "GET",
+      headers: { "content-type": "application/json" },
+      body: init.body === undefined ? undefined : JSON.stringify(init.body),
+    });
+  };
 }
 
 describe("visibility: notifications", () => {
@@ -123,6 +138,67 @@ describe("visibility: notifications", () => {
     expect(afterBody.some((n) => n.resourceId === ctx.sharedTask.id)).toBe(
       false,
     );
+  });
+
+  it("time entry notification drops once the recipient loses read_internal", async () => {
+    const ctx = await createVisibilityWorkspace();
+
+    // A third member, distinct from staff/client, so the time entry's
+    // creator (staff) and its recipient (this member, as the task's
+    // assignee) differ -- the notification is only created in that case.
+    const recipientId = `user-${randomUUID()}`;
+    const [recipient] = await db
+      .insert(schema.userTable)
+      .values({
+        id: recipientId,
+        email: `${recipientId}@example.com`,
+        emailVerified: true,
+        name: "Visibility Recipient",
+      })
+      .returning();
+    await db.insert(schema.workspaceUserTable).values({
+      workspaceId: ctx.workspace.id,
+      userId: recipient.id,
+      role: "member",
+      joinedAt: new Date(),
+    });
+    await db
+      .update(schema.taskTable)
+      .set({ userId: recipient.id })
+      .where(eq(schema.taskTable.id, ctx.sharedTask.id));
+    const asRecipient = requesterFor(recipient);
+
+    const logged = await ctx.asStaff("/time-entry", {
+      method: "POST",
+      body: {
+        taskId: ctx.sharedTask.id,
+        startTime: new Date().toISOString(),
+        description: "Staff logged time",
+      },
+    });
+    expect(logged.status).toBe(200);
+
+    const before = await asRecipient("/notification");
+    expect(before.status).toBe(200);
+    const beforeBody = (await before.json()) as Array<{ type: string }>;
+    expect(beforeBody.some((n) => n.type === "time_entry_created")).toBe(true);
+
+    // Member -> client drops task:read_internal, same grant the
+    // notification required to be created in the first place.
+    await db
+      .update(schema.workspaceUserTable)
+      .set({ role: "client" })
+      .where(
+        and(
+          eq(schema.workspaceUserTable.workspaceId, ctx.workspace.id),
+          eq(schema.workspaceUserTable.userId, recipient.id),
+        ),
+      );
+
+    const after = await asRecipient("/notification");
+    expect(after.status).toBe(200);
+    const afterBody = (await after.json()) as Array<{ type: string }>;
+    expect(afterBody.some((n) => n.type === "time_entry_created")).toBe(false);
   });
 
   it("email task summary counts shared tasks only", async () => {
