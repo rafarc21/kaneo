@@ -138,6 +138,50 @@ describe("visibility: outbound integrations", () => {
     expect(postToGenericWebhook).toHaveBeenCalledTimes(1);
   });
 
+  it("creating a subtask directly under an internal parent never leaks outbound before inheritance applies", async () => {
+    const ctx = await createVisibilityWorkspace();
+    await addGenericWebhook(ctx.project.id);
+    // The project default is "shared"; the parent is "internal". Round-4
+    // finding #1: a plain create-then-link leaves the task briefly shared
+    // (and its `task.created` reaches webhooks) before the link flips it
+    // internal. `parentTaskId` must force internal atomically instead.
+    await db
+      .update(schema.projectTable)
+      .set({ defaultTaskVisibility: "shared" })
+      .where(eq(schema.projectTable.id, ctx.project.id));
+
+    const title = `ATOMIC-SUBTASK-${randomUUID()}`;
+    const res = await ctx.asStaff(`/task/${ctx.project.id}`, {
+      method: "POST",
+      body: {
+        title,
+        description: "",
+        priority: "no-priority",
+        status: "to-do",
+        parentTaskId: ctx.internalTask.id,
+      },
+    });
+    expect(res.status).toBe(200);
+    const created = (await res.json()) as { id: string; visibility: string };
+
+    // The subtask must come out internal, not the project's shared default.
+    expect(created.visibility).toBe("internal");
+
+    const relation = await db.query.taskRelationTable.findFirst({
+      where: and(
+        eq(schema.taskRelationTable.sourceTaskId, ctx.internalTask.id),
+        eq(schema.taskRelationTable.targetTaskId, created.id),
+        eq(schema.taskRelationTable.relationType, "subtask"),
+      ),
+    });
+    expect(relation).toBeTruthy();
+
+    await flushOutboundEvents();
+    // Real RED check: with create-then-link, `task.created` fires while the
+    // task is still shared, so this call fires anyway.
+    expect(postToGenericWebhook).not.toHaveBeenCalled();
+  });
+
   it("generic webhook does not leak an internal task's title on delete", async () => {
     const ctx = await createVisibilityWorkspace();
     await addGenericWebhook(ctx.project.id, {
