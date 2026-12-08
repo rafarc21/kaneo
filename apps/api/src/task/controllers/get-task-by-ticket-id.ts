@@ -7,7 +7,7 @@ import {
   mayMatchProjectKey,
 } from "../../project/project-key";
 import { projectAccessCondition } from "../../project-access/project-access-condition";
-import type { PermissionMap } from "../../utils/role-permissions";
+import { type PermissionMap, satisfies } from "../../utils/role-permissions";
 import { workspacePermissionGrants } from "../../utils/workspace-permission-grants";
 import { workspaceIsActive } from "../../workspace/archive/active-workspace-sql";
 import { TASK_READ_INTERNAL } from "../../visibility/read-internal-permissions";
@@ -52,6 +52,14 @@ export default async function getTaskByTicketId(
   const readInternalWorkspaceIds = grants.workspaceIds.filter((id) =>
     grants.allows(id, TASK_READ_INTERNAL),
   );
+  // Instance-admin status is a property of the user, but a scoped API key
+  // is a property of the *request*: when the credential presented is a key
+  // that doesn't carry read_internal, that request must stay fail-closed on
+  // internal tasks even though the underlying user is an admin. Only widen
+  // the visibility check below to "every workspace" when no key is in play,
+  // or the key itself already carries the permission.
+  const apiKeyAllowsReadInternalTask =
+    !apiKeyPermissions || satisfies(apiKeyPermissions, TASK_READ_INTERNAL);
 
   let slugWorkspaceIds: string[] | undefined;
   if (workspaceSlug) {
@@ -95,7 +103,7 @@ export default async function getTaskByTicketId(
         grants.isInstanceAdmin
           ? undefined
           : inArray(projectTable.workspaceId, readableWorkspaceIds),
-        grants.isInstanceAdmin
+        grants.isInstanceAdmin && apiKeyAllowsReadInternalTask
           ? undefined
           : visibleTaskInWorkspacesCondition(
               readInternalWorkspaceIds,

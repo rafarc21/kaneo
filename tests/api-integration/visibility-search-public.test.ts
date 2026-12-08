@@ -1,8 +1,14 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { inArray } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import db, { schema } from "../../apps/api/src/database";
+import { createApp } from "../../apps/api/src/index";
+import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
+import {
+  createProjectFixture,
+  createWorkspaceMember,
+} from "./helpers/fixtures";
 import { createVisibilityWorkspace } from "./helpers/visibility/create-visibility-workspace";
 import { expectNoInternal } from "./helpers/visibility/expect-no-internal";
 
@@ -70,6 +76,68 @@ describe("visibility: search, public links, ICS feed", () => {
     expect(
       staffResults.some((result: { title: string }) =>
         result.title.includes(marker),
+      ),
+    ).toBe(true);
+  });
+
+  it("a scoped API key without read_internal cannot find an internal task via search, even for an owner", async () => {
+    const owner = await createWorkspaceMember({ role: "owner" });
+    const { project } = await createProjectFixture({
+      workspaceId: owner.workspace.id,
+      slug: "SCP",
+    });
+    const marker = `INTERNAL-KEY-SCOPE-${randomUUID()}`;
+    await db.insert(schema.taskTable).values({
+      projectId: project.id,
+      title: marker,
+      number: 1,
+      visibility: "internal",
+    });
+
+    const key = `test_${randomUUID()}`;
+    await db.insert(schema.apikeyTable).values({
+      referenceId: owner.user.id,
+      userId: owner.user.id,
+      key: createHash("sha256").update(key).digest("base64url"),
+      // Scoped to task:read + project:read (enough to pass the route's
+      // base permission gate) but deliberately missing read_internal.
+      permissions: JSON.stringify({ task: ["read"], project: ["read"] }),
+      enabled: true,
+      rateLimitEnabled: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const { app } = createApp();
+    const query = `/api/search?${new URLSearchParams({
+      q: marker,
+      workspaceId: owner.workspace.id,
+      type: "tasks",
+    })}`;
+
+    mockAnonymousSession();
+    const scopedRes = await app.request(query, {
+      headers: { "x-api-key": key },
+    });
+    expect(scopedRes.status).toBe(200);
+    const scopedBody = await scopedRes.json();
+    expect(
+      scopedBody.results.some(
+        (result: { title: string }) => result.title === marker,
+      ),
+      "scoped key without read_internal must not surface an internal task",
+    ).toBe(false);
+
+    // Control: the same owner through a normal session (no key restriction)
+    // does find it -- proving the owner role alone grants full visibility,
+    // so the scoped key above is what must gate the result.
+    mockAuthenticatedSession(owner.user);
+    const sessionRes = await app.request(query);
+    expect(sessionRes.status).toBe(200);
+    const sessionBody = await sessionRes.json();
+    expect(
+      sessionBody.results.some(
+        (result: { title: string }) => result.title === marker,
       ),
     ).toBe(true);
   });

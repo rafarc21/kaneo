@@ -10,6 +10,7 @@ import {
 } from "../../database/schema";
 import { canAccessProject } from "../../project-access/can-access-project";
 import { projectAccessCondition } from "../../project-access/project-access-condition";
+import type { PermissionMap } from "../../utils/role-permissions";
 import { workspacePermissionGrants } from "../../utils/workspace-permission-grants";
 import {
   COMMENT_READ_INTERNAL,
@@ -34,6 +35,7 @@ type SearchParams = {
   workspaceId?: string;
   projectId?: string;
   limit?: number;
+  apiKeyPermissions?: PermissionMap | null;
 };
 
 type SearchResult = {
@@ -118,6 +120,7 @@ async function globalSearch(params: SearchParams): Promise<{
     workspaceId,
     projectId,
     limit = 20,
+    apiKeyPermissions,
   } = params;
 
   let resolvedUserId = userId;
@@ -160,16 +163,21 @@ async function globalSearch(params: SearchParams): Promise<{
     ? [workspaceId]
     : accessibleWorkspaceIds;
   const grants = await workspacePermissionGrants(resolvedUserId, {
+    apiKeyPermissions,
     workspaceIds: searchWorkspaceIds,
   });
-  const readInternalTaskWorkspaceIds = grants.isInstanceAdmin
-    ? searchWorkspaceIds
-    : searchWorkspaceIds.filter((id) => grants.allows(id, TASK_READ_INTERNAL));
-  const readInternalCommentWorkspaceIds = grants.isInstanceAdmin
-    ? searchWorkspaceIds
-    : searchWorkspaceIds.filter((id) =>
-        grants.allows(id, COMMENT_READ_INTERNAL),
-      );
+  // `grants.allows()` already fails closed on a scoped API key's own
+  // permissions before falling back to the instance-admin/role grant, so
+  // filtering through it (rather than short-circuiting on
+  // `grants.isInstanceAdmin`) is what keeps a key missing read_internal from
+  // surfacing internal tasks/comments for a request authenticated by an
+  // owner or instance-admin's key.
+  const readInternalTaskWorkspaceIds = searchWorkspaceIds.filter((id) =>
+    grants.allows(id, TASK_READ_INTERNAL),
+  );
+  const readInternalCommentWorkspaceIds = searchWorkspaceIds.filter((id) =>
+    grants.allows(id, COMMENT_READ_INTERNAL),
+  );
 
   const results: SearchResult[] = [];
   const searchPattern = `%${query.toLowerCase()}%`;
