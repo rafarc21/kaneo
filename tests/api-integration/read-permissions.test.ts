@@ -33,6 +33,11 @@ async function fixture(
       description: "Private description",
       number: 1,
       status: "to-do",
+      // This matrix exercises base task:read, not the separate internal-
+      // visibility gate; "shared" keeps task:read_internal out of the
+      // picture so every assertion below is about the permission being
+      // tested, not an incidental visibility 404.
+      visibility: "shared",
     })
     .returning();
   const [label] = await db
@@ -60,6 +65,11 @@ async function fixture(
       type: "comment",
       userId: member.user.id,
       content: "Private comment",
+      // The comment-visibility check constraint requires a value for
+      // comment-type rows; this fixture isn't exercising visibility
+      // filtering itself, so "shared" keeps every existing read-grant
+      // assertion below unaffected.
+      visibility: "shared",
     })
     .returning();
   const headers: Record<string, string> = {};
@@ -108,8 +118,19 @@ async function fixture(
     { path: `/api/workflow-rule/${project.id}`, resources: ["project"] },
     { path: `/api/activity/${task.id}`, resources: ["task"] },
     { path: `/api/comment/${task.id}`, resources: ["task"] },
-    { path: `/api/time-entry/task/${task.id}`, resources: ["task"] },
-    { path: `/api/time-entry/${timeEntry.id}`, resources: ["task"] },
+    {
+      // Time entries are gated behind task:read_internal unconditionally
+      // (not filtered per task like comments/activity), so plain task:read
+      // alone is never enough here.
+      path: `/api/time-entry/task/${task.id}`,
+      resources: ["task"],
+      requiresTaskReadInternal: true,
+    },
+    {
+      path: `/api/time-entry/${timeEntry.id}`,
+      resources: ["task"],
+      requiresTaskReadInternal: true,
+    },
     { path: `/api/external-link/task/${task.id}`, resources: ["task"] },
     { path: `/api/task-relation/${task.id}`, resources: ["task"] },
     { path: `/api/label/task/${task.id}`, resources: ["label"] },
@@ -166,9 +187,12 @@ describe("workspace read permissions", () => {
         permissions,
       );
       for (const { path, resources, ...options } of reads) {
-        const allowed = resources.every((resource) =>
-          permissions[resource]?.includes("read"),
-        );
+        const allowed =
+          resources.every((resource) =>
+            permissions[resource]?.includes("read"),
+          ) &&
+          (!options.requiresTaskReadInternal ||
+            permissions.task?.includes("read_internal"));
         const response = await app.request(path, { headers });
         expect(response.status, path).toBe(
           allowed ? (options.allowedStatus ?? 200) : 403,

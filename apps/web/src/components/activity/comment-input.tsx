@@ -1,5 +1,11 @@
 import { useQueryClient } from "@tanstack/react-query";
-import { ArrowUp, Paperclip, MessageSquareIcon } from "lucide-react";
+import {
+  ArrowUp,
+  EyeIcon,
+  EyeOffIcon,
+  Paperclip,
+  MessageSquareIcon,
+} from "lucide-react";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
 import CommentEditor from "@/components/activity/comment-editor";
@@ -12,8 +18,10 @@ import {
   TooltipTrigger,
 } from "@/components/ui/tooltip";
 import useCreateComment from "@/hooks/mutations/comment/use-create-comment";
+import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
 import { toast } from "@/lib/toast";
+import type { Visibility } from "@/types/task";
 
 type CommentInputProps = {
   taskId: string;
@@ -22,7 +30,13 @@ type CommentInputProps = {
 
 export default function CommentInput({ taskId, projectId }: CommentInputProps) {
   const { t } = useTranslation();
+  const { canReadInternalComments } = useWorkspacePermission();
+  // Hidden entirely for roles without comment:read_internal, not just
+  // defaulted: they can never send an explicit visibility, so the server's
+  // fail-closed "shared" default applies instead.
+  const canToggleVisibility = canReadInternalComments();
   const [content, setContent] = useState("");
+  const [visibility, setVisibility] = useState<Visibility>("internal");
   const [attachAction, setAttachAction] = useState<(() => void) | null>(null);
   const { mutateAsync: createComment, isPending } = useCreateComment();
   const queryClient = useQueryClient();
@@ -37,6 +51,7 @@ export default function CommentInput({ taskId, projectId }: CommentInputProps) {
       await createComment({
         taskId,
         comment: content,
+        ...(canToggleVisibility ? { visibility } : {}),
       });
 
       setContent("");
@@ -47,7 +62,21 @@ export default function CommentInput({ taskId, projectId }: CommentInputProps) {
       console.error("Failed to create comment:", error);
       toast.error(t("activity:comment.failedToAdd"));
     }
-  }, [content, createComment, queryClient, t, taskId]);
+  }, [
+    canToggleVisibility,
+    content,
+    createComment,
+    queryClient,
+    t,
+    taskId,
+    visibility,
+  ]);
+
+  const toggleVisibility = useCallback(() => {
+    setVisibility((current) =>
+      current === "internal" ? "shared" : "internal",
+    );
+  }, []);
 
   const handleAttachActionChange = useCallback(
     (nextAttachAction: (() => void) | null) => {
@@ -71,17 +100,47 @@ export default function CommentInput({ taskId, projectId }: CommentInputProps) {
           className="[&_.kaneo-comment-editor-content_.ProseMirror]:min-h-[3rem] [&_.kaneo-comment-editor-content_.ProseMirror]:max-h-none [&_.kaneo-comment-editor-content_.ProseMirror]:overflow-visible [&_.kaneo-comment-editor-content_.ProseMirror]:px-3 [&_.kaneo-comment-editor-content_.ProseMirror]:pt-3 [&_.kaneo-comment-editor-content_.ProseMirror]:pb-2"
           onSubmitShortcut={handleSubmit}
         />
-        <div className="flex items-center justify-end gap-2 border-border/70 border-t px-2 py-2">
-          <Button
-            size="xs"
-            variant="ghost"
-            onClick={() => attachAction?.()}
-            disabled={!attachAction}
-            className="text-muted-foreground"
-            aria-label={t("activity:comment.attachFile")}
-          >
-            <Paperclip className="size-3.5" />
-          </Button>
+        <div className="flex items-center justify-between gap-2 border-border/70 border-t px-2 py-2">
+          <div className="flex items-center gap-1">
+            <Button
+              size="xs"
+              variant="ghost"
+              onClick={() => attachAction?.()}
+              disabled={!attachAction}
+              className="text-muted-foreground"
+              aria-label={t("activity:comment.attachFile")}
+            >
+              <Paperclip className="size-3.5" />
+            </Button>
+            {canToggleVisibility && (
+              <TooltipProvider>
+                <Tooltip>
+                  <TooltipTrigger asChild>
+                    <Button
+                      type="button"
+                      size="xs"
+                      variant="ghost"
+                      onClick={toggleVisibility}
+                      aria-pressed={visibility === "internal"}
+                      className="gap-1 text-muted-foreground"
+                    >
+                      {visibility === "internal" ? (
+                        <EyeOffIcon className="size-3.5" />
+                      ) : (
+                        <EyeIcon className="size-3.5" />
+                      )}
+                      {t(`activity:comment.visibility.${visibility}`)}
+                    </Button>
+                  </TooltipTrigger>
+                  <TooltipContent>
+                    <p className="text-xs">
+                      {t("activity:comment.visibility.toggle")}
+                    </p>
+                  </TooltipContent>
+                </Tooltip>
+              </TooltipProvider>
+            )}
+          </div>
           <TooltipProvider>
             <Tooltip>
               <TooltipTrigger asChild>
@@ -90,6 +149,7 @@ export default function CommentInput({ taskId, projectId }: CommentInputProps) {
                   variant="default"
                   onClick={handleSubmit}
                   disabled={isPending || !content.trim()}
+                  aria-label={t("activity:comment.submitShortcut")}
                   className={cn(
                     isPending ||
                       (!content.trim() && "opacity-50 cursor-not-allowed"),

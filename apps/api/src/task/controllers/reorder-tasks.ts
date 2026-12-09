@@ -3,6 +3,11 @@ import { HTTPException } from "hono/http-exception";
 import db from "../../database";
 import { projectTable, taskTable } from "../../database/schema";
 import { publishEvent } from "../../events";
+import {
+  FULL_VISIBILITY,
+  type VisibilityAccess,
+} from "../../visibility/visibility-access";
+import { visibleTaskCondition } from "../../visibility/visible-task-condition";
 import { resolveTaskStatusColumn } from "./resolve-task-status-column";
 import { assertTaskPosition } from "./next-task-position";
 import { publishTaskMutation } from "./task-mutation-effects";
@@ -13,6 +18,12 @@ export default async function reorderTasks(
   tasks: Reorder[],
   userId: string,
   expectedTasks?: { id: string; position: number | null; status: string }[],
+  // Defaults to unrestricted so direct (non-route) callers -- scripts,
+  // internal controllers, and tests that exercise this without going
+  // through a request -- keep their pre-existing behavior unchanged. Kept
+  // last (after the already-optional `expectedTasks`) so existing
+  // positional callers are unaffected.
+  access: VisibilityAccess = FULL_VISIBILITY,
 ) {
   if (new Set(tasks.map((task) => task.id)).size !== tasks.length)
     throw new HTTPException(400, { message: "Task IDs must be unique" });
@@ -37,6 +48,12 @@ export default async function reorderTasks(
     }
     // Lock all affected cards together; a concurrent move cannot escape the
     // scope check between reading their current state and writing positions.
+    // `visibleTaskCondition` drops hidden tasks from `before` for a caller
+    // without task:read_internal, same as a nonexistent id -- without it, a
+    // hidden id in the request (or in the status-matched set the
+    // expected-count check compares against) would either get silently
+    // reordered or produce a count mismatch that lets a caller probe which
+    // hidden ids are real.
     const before = await tx
       .select({
         id: taskTable.id,
@@ -58,6 +75,7 @@ export default async function reorderTasks(
                 taskTable.id,
                 tasks.map((task) => task.id),
               ),
+          visibleTaskCondition(access),
         ),
       )
       .orderBy(asc(taskTable.id))

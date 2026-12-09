@@ -3,6 +3,7 @@ import { beforeEach, describe, expect, it, vi } from "vite-plus/test";
 import db, { schema } from "../../apps/api/src/database";
 import type { publishEvent } from "../../apps/api/src/events";
 import { importIssues } from "../../apps/api/src/github-integration/controllers/import-issues";
+import { updateExternalLink } from "../../apps/api/src/plugins/github/services/link-manager";
 import { withGithubImportLock } from "../../apps/api/src/github-integration/import-lock";
 import { IMPORT_PAGES_PER_REQUEST } from "../../apps/api/src/github-integration/import-pages";
 import { createApp } from "../../apps/api/src/index";
@@ -283,6 +284,10 @@ describe("bounded resumable GitHub import", () => {
         title: "Before import",
         number: 1,
         status: "to-do",
+        // This models a task imported before the visibility feature
+        // existed; it was reachable by reimport then, so keep it shared
+        // now.
+        visibility: "shared",
       })
       .returning();
     await db.insert(schema.externalLinkTable).values({
@@ -504,6 +509,10 @@ describe("bounded resumable GitHub import", () => {
             number: 1,
             title: "Existing imported task",
             status: "to-do",
+            // This models a task imported before the visibility feature
+            // existed; it was reachable by reimport then, so keep it
+            // shared now.
+            visibility: "shared",
           })
           .returning();
         await db.insert(schema.externalLinkTable).values({
@@ -833,10 +842,26 @@ describe("bounded resumable GitHub import", () => {
         expect.objectContaining({ name: "comment.updated", comments: 82 }),
       ]),
     );
-    expect(await db.query.taskTable.findFirst()).toMatchObject({
+    const importedTask = await db.query.taskTable.findFirst();
+    expect(importedTask).toMatchObject({
       priority: "urgent",
       status: "in-progress",
       columnId: columns.inProgress.id,
+    });
+    // This test is about label/comment pagination across reimport runs,
+    // not visibility; the task defaults to internal on import, and the
+    // first import's own sync-eligibility check already paused the link
+    // for that reason. Mark the task shared and lift that pause like
+    // staff would before expecting the next reimport to update it.
+    await db
+      .update(schema.taskTable)
+      .set({ visibility: "shared" })
+      .where(eq(schema.taskTable.id, importedTask!.id));
+    const importedLink = await db.query.externalLinkTable.findFirst({
+      where: eq(schema.externalLinkTable.taskId, importedTask!.id),
+    });
+    await updateExternalLink(importedLink!.id, {
+      metadata: { syncFilterPaused: false },
     });
     result = await importIssues(project.id);
     while (result.pending)

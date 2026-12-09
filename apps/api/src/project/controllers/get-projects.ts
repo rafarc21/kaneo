@@ -1,7 +1,12 @@
-import { and, count, eq, isNull, min, sql } from "drizzle-orm";
+import { and, count, eq, isNull, max, min, sql } from "drizzle-orm";
 import db from "../../database";
 import { projectTable, taskTable } from "../../database/schema";
 import { projectAccessCondition } from "../../project-access/project-access-condition";
+import {
+  SHARED_ONLY,
+  type VisibilityAccess,
+} from "../../visibility/visibility-access";
+import { visibleTaskCondition } from "../../visibility/visible-task-condition";
 
 type ProjectStatistics = {
   completionPercentage: number;
@@ -19,8 +24,18 @@ async function getProjectStatistics(
   workspaceId: string,
   userId: string,
   includeArchived: boolean,
+  // Fail closed: a caller that forgets to resolve the request's visibility
+  // access never sees internal tasks counted into the totals.
+  access: VisibilityAccess = SHARED_ONLY,
 ) {
   const statisticsByProject = new Map<string, ProjectStatistics>();
+  // Task numbers are sequential per project across every visibility, so the
+  // true `lastTaskNumber` on the project row reveals internal tasks exist
+  // (e.g. the board shows 12 tasks but the number is 47). A caller without
+  // task:read_internal gets the highest number among tasks they can
+  // actually see instead -- computed in the same visibility-filtered,
+  // workspace-scoped query as the statistics above, not a new query shape.
+  const visibleLastTaskNumberByProject = new Map<string, number>();
 
   // Aggregate in the database instead of loading every task row into memory.
   // This endpoint needs three numbers per project; the previous
@@ -36,16 +51,16 @@ async function getProjectStatistics(
         sql`case when ${taskTable.status} in ('done', 'archived') then 1 end`,
       ),
       dueDate: min(taskTable.dueDate),
+      maxNumber: max(taskTable.number),
     })
     .from(taskTable)
     .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
     .where(
-      includeArchived
-        ? eq(projectTable.workspaceId, workspaceId)
-        : and(
-            eq(projectTable.workspaceId, workspaceId),
-            isNull(projectTable.archivedAt),
-          ),
+      and(
+        eq(projectTable.workspaceId, workspaceId),
+        includeArchived ? undefined : isNull(projectTable.archivedAt),
+        visibleTaskCondition(access),
+      ),
     )
     .groupBy(taskTable.projectId)
     .having(projectAccessCondition(userId, taskTable.projectId));
@@ -60,15 +75,19 @@ async function getProjectStatistics(
         totalTasks > 0 ? Math.round((completedTasks / totalTasks) * 100) : 0,
       dueDate: row.dueDate ?? null,
     });
+    visibleLastTaskNumberByProject.set(row.projectId, row.maxNumber ?? 0);
   }
 
-  return statisticsByProject;
+  return { statisticsByProject, visibleLastTaskNumberByProject };
 }
 
 async function getProjects(
   workspaceId: string,
   userId: string,
   includeArchived = false,
+  // Fail closed: a caller that forgets to resolve the request's visibility
+  // access never sees internal tasks counted into the statistics.
+  access: VisibilityAccess = SHARED_ONLY,
 ) {
   const projects = await db.query.projectTable.findMany({
     where: and(
@@ -85,14 +104,14 @@ async function getProjects(
     ],
   });
 
-  const statisticsByProject = await getProjectStatistics(
-    workspaceId,
-    userId,
-    includeArchived,
-  );
+  const { statisticsByProject, visibleLastTaskNumberByProject } =
+    await getProjectStatistics(workspaceId, userId, includeArchived, access);
 
   return projects.map((project) => ({
     ...project,
+    lastTaskNumber: access.tasks
+      ? project.lastTaskNumber
+      : (visibleLastTaskNumberByProject.get(project.id) ?? 0),
     statistics: statisticsByProject.get(project.id) ?? EMPTY_STATISTICS,
     archivedTasks: [],
     plannedTasks: [],

@@ -48,7 +48,15 @@ async function seed() {
   const { project } = await createProjectFixture({ workspaceId: workspace.id });
   const [task] = await db
     .insert(schema.taskTable)
-    .values({ projectId: project.id, title: "Task", number: 1 })
+    .values({
+      projectId: project.id,
+      title: "Task",
+      number: 1,
+      // This file tests archive access, not visibility; keep the fixture
+      // task reachable through the public routes like before the
+      // visibility feature existed.
+      visibility: "shared",
+    })
     .returning();
   await db
     .update(schema.projectTable)

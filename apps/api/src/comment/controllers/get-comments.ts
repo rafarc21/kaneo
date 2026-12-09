@@ -1,8 +1,18 @@
 import { and, asc, eq, isNotNull } from "drizzle-orm";
 import db from "../../database";
 import { activityTable, userTable } from "../../database/schema";
+import {
+  SHARED_ONLY,
+  type VisibilityAccess,
+} from "../../visibility/visibility-access";
+import { visibleActivityCondition } from "../../visibility/visible-activity-condition";
 
-async function getComments(taskId: string) {
+// Fail closed: a caller that forgets to resolve the request's visibility
+// access never sees an internal comment.
+async function getComments(
+  taskId: string,
+  access: VisibilityAccess = SHARED_ONLY,
+) {
   const comments = await db
     .select({
       id: activityTable.id,
@@ -22,6 +32,7 @@ async function getComments(taskId: string) {
         eq(activityTable.type, "comment"),
         isNotNull(activityTable.userId),
         isNotNull(activityTable.content),
+        visibleActivityCondition(access),
       ),
     )
     .orderBy(asc(activityTable.createdAt));

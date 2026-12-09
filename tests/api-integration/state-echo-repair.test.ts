@@ -32,6 +32,10 @@ it.each([
         number: 1,
         title: "A",
         status: status(first),
+        // This suite is about state-echo repair timing, not visibility; an
+        // internal task is never sync-eligible, so keep it shared like
+        // before the visibility feature existed.
+        visibility: "shared",
       })
       .returning();
     const [integration] = await db

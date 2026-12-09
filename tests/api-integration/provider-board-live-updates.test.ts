@@ -85,6 +85,9 @@ it.each([
         title: "Before",
         description: "Before body",
         priority: "low",
+        // Sync eligibility fails closed on an internal task; this fixture's
+        // intent is an ordinary syncable task, not a hidden one.
+        visibility: "shared",
       })
       .returning();
     const [integration] = await db

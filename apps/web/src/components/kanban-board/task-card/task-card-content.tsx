@@ -3,6 +3,7 @@ import { memo, type TouchEvent, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { TaskPullRequests } from "@/components/task/task-pull-requests";
 import { TaskRecurrenceBadge } from "@/components/task/task-recurrence-badge";
+import { TaskVisibilityBadge } from "@/components/task/task-visibility-badge";
 import {
   AlertDialog,
   AlertDialogClose,
@@ -166,6 +167,7 @@ function TaskCardContent({
                       {projectSlug}-{task.number}
                     </span>
                   )}
+                  <TaskVisibilityBadge task={task} />
                 </div>
                 {showAssignees && (
                   <AssigneeButton

@@ -7,6 +7,7 @@ import { handleGitlabIssueOpened } from "../../apps/api/src/plugins/gitlab/webho
 import { importGiteaIssues } from "../../apps/api/src/gitea-integration/controllers/import-gitea-issues";
 import { importGitlabIssues } from "../../apps/api/src/gitlab-integration/controllers/import-gitlab-issues";
 import { canSyncTask } from "../../apps/api/src/plugins/sync/eligibility";
+import { updateExternalLink } from "../../apps/api/src/plugins/github/services/link-manager";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
@@ -82,6 +83,10 @@ it.each(["gitea", "gitlab"] as const)(
         projectId: project.id,
         title: "Existing task",
         number: 1,
+        // This suite is about reimporting an already-linked task, not
+        // visibility; an internal task is never sync-eligible, so keep it
+        // shared like before the visibility feature existed.
+        visibility: "shared",
       })
       .returning();
     await db.insert(schema.labelTable).values({
@@ -262,9 +267,11 @@ it.each(
       );
     const link = (await db.query.externalLinkTable.findMany())[0]!;
     expect(link).toBeDefined();
-    expect(JSON.parse(link.metadata!).syncFilterPaused === true).toBe(
-      !qualifying,
-    );
+    // Imported tasks default to internal per spec, so the outgoing-scope
+    // commit pauses the link right after import regardless of label
+    // match; only staff marking the task shared can let a label-qualified
+    // link resume (checked below).
+    expect(JSON.parse(link.metadata!).syncFilterPaused === true).toBe(true);
     const assigned = await db.query.labelTable.findFirst({
       where: eq(schema.labelTable.taskId, link.taskId),
     });
@@ -277,6 +284,18 @@ it.each(
             : "#6B7280"
           : "#1a2b3c",
     );
+    if (qualifying) {
+      // Staff marks the task shared; because its labels already qualify,
+      // the link can resume.
+      await db
+        .update(schema.taskTable)
+        .set({ visibility: "shared" })
+        .where(eq(schema.taskTable.id, link.taskId));
+      await updateExternalLink(link.id, {
+        metadata: { syncFilterPaused: false },
+      });
+      expect(await canSyncTask(link.taskId, integration.id)).toBe(true);
+    }
     if (!qualifying) {
       await db.insert(schema.labelTable).values({
         taskId: link.taskId,

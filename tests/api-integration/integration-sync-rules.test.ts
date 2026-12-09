@@ -98,6 +98,9 @@ async function setup(role = "owner") {
       status: columns.todo.slug,
       columnId: columns.todo.id,
       number: 1,
+      // Sync eligibility now also fails closed on an internal task; this
+      // fixture's intent is an ordinary syncable task, not a hidden one.
+      visibility: "shared",
     })
     .returning();
   mockAuthenticatedSession(member.user);

@@ -1,5 +1,6 @@
 import { withVerifiedStorageObject } from "../storage/cleanup-queue";
 import { eq } from "drizzle-orm";
+import type { Context, Next } from "hono";
 import { HTTPException } from "hono/http-exception";
 import { requireEntitlement } from "../billing/require-entitlement-middleware";
 import db from "../database";
@@ -35,6 +36,7 @@ import {
   validateDateRange,
 } from "../utils/validate-dates";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { resolveVisibilityAccess } from "../visibility/resolve-visibility-access";
 import bulkUpdateTasks from "./controllers/bulk-update-tasks";
 import createTask from "./controllers/create-task";
 import deleteTask from "./controllers/delete-task";
@@ -66,6 +68,7 @@ import updateTaskPriority from "./controllers/update-task-priority";
 import updateTaskRecurrence from "./controllers/update-task-recurrence";
 import updateTaskStatus from "./controllers/update-task-status";
 import updateTaskTitle from "./controllers/update-task-title";
+import updateTaskVisibility from "./controllers/update-task-visibility";
 import {
   getDeferredDescriptionMatches,
   getDescriptionPage,
@@ -84,6 +87,7 @@ import {
   taskExportSchema,
   taskImportResultSchema,
   taskSchema,
+  taskVisibilityResultSchema,
   taskWithAssigneeSchema,
 } from "./response";
 import {
@@ -114,6 +118,7 @@ import {
   updateStatusBody,
   updateTaskBody,
   updateTitleBody,
+  updateVisibilityBody,
 } from "./schema";
 
 const listAssignedTasksRoute = createRoute({
@@ -286,6 +291,25 @@ const reorderTasksRoute = createRoute({
     ),
   },
 });
+// Round-5 security review (issue #14): linking a subtask through
+// `parentTaskId` must require task:update, the same permission
+// `createTaskRelationRoute` requires for linking a subtask after the fact
+// (see ../task-relation/index.ts) -- plain task creation (no parent) only
+// ever needs task:create. Applied conditionally, since most callers of
+// this route never set `parentTaskId` and shouldn't need task:update to
+// create a task at all. Reads the raw body because middleware on
+// `createRoute` runs before validators (see AGENTS.md), so
+// `c.req.valid("json")` isn't populated yet here.
+async function requireUpdateWhenLinkingParentTask(c: Context, next: Next) {
+  const body = (await c.req.json().catch(() => ({}))) as {
+    parentTaskId?: unknown;
+  };
+  if (typeof body?.parentTaskId === "string" && body.parentTaskId) {
+    return requireWorkspacePermission({ task: ["update"] })(c, next);
+  }
+  return next();
+}
+
 const createTaskRoute = createRoute({
   method: "post",
   operationId: "createTask",
@@ -293,10 +317,11 @@ const createTaskRoute = createRoute({
   tags: ["Tasks"],
   summary: "Create task",
   description:
-    "Add a task to a project. It is placed in the column named by `status`.",
+    "Add a task to a project. It is placed in the column named by `status`. Pass `parentTaskId` to create it as a subtask of an existing task in the same workspace in one step; if that parent is internal, the new subtask is created internal atomically, before it is ever published as created.",
   middleware: [
     workspaceAccess.fromProject("projectId"),
     requireWorkspacePermission({ task: ["create"] }),
+    requireUpdateWhenLinkingParentTask,
     requireEntitlement,
   ] as const,
   request: {
@@ -310,9 +335,11 @@ const createTaskRoute = createRoute({
     200: jsonResponse("The created task", taskSchema),
     400: errorResponse("Invalid body, or a repeating task in a final column"),
     403: errorResponse(
-      "No access to the project, or missing task:create permission",
+      "No access to the project, missing task:create, or missing task:update when linking a parent task",
     ),
-    404: errorResponse("Project not found"),
+    404: errorResponse(
+      "Project not found, or parentTaskId does not exist in this workspace",
+    ),
   },
 });
 
@@ -420,6 +447,38 @@ const moveTaskRoute = createRoute({
     ),
     404: errorResponse("Task or destination project not found"),
     409: errorResponse("Task or project moved concurrently; retry the move"),
+  },
+});
+
+const updateTaskVisibilityRoute = createRoute({
+  method: "put",
+  operationId: "updateTaskVisibility",
+  path: "/visibility/{id}",
+  tags: ["Tasks"],
+  summary: "Set task visibility",
+  description:
+    "Mark a task shared or internal. Setting internal cascades to every subtask descendant. Setting shared is rejected while the task's parent is internal; flip the parent first. Never available through the full-body task update.",
+  middleware: [
+    workspaceAccess.fromTask(),
+    requireWorkspacePermission({ task: ["update", "read_internal"] }),
+  ] as const,
+  request: {
+    params: taskParam,
+    body: {
+      required: true,
+      content: { "application/json": { schema: updateVisibilityBody } },
+    },
+  },
+  responses: {
+    200: jsonResponse(
+      "The task's new visibility and any subtask descendants it cascaded to",
+      taskVisibilityResultSchema,
+    ),
+    403: errorResponse(
+      "No access to the project, or missing task:update or task:read_internal permission",
+    ),
+    404: errorResponse("Task not found"),
+    409: errorResponse("Task's parent is internal; it can't be set shared"),
   },
 });
 
@@ -885,6 +944,7 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
         c.req.valid("param").projectId,
         query,
         after,
+        await resolveVisibilityAccess(c),
       ),
       200,
     );
@@ -897,6 +957,7 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
         workspaceId,
         c.get("userId"),
         countOnly === "true",
+        await resolveVisibilityAccess(c),
       ),
       200,
     );
@@ -904,8 +965,13 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(listTasksRoute, async (c) => {
     const { projectId } = c.req.valid("param");
     const filters = c.req.valid("query") || {};
+    const access = await resolveVisibilityAccess(c);
 
-    const tasks = await getTasks(projectId, filters, c.get("userId"));
+    const tasks = await getTasks(
+      projectId,
+      { ...filters, access },
+      c.get("userId"),
+    );
 
     return c.json(tasks, 200);
   })
@@ -932,6 +998,7 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       operation,
       value,
       userId,
+      canReadInternal: (await resolveVisibilityAccess(c)).tasks,
     });
 
     return c.json(result, 200);
@@ -960,7 +1027,13 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(reorderTasksRoute, async (c) => {
     const { projectId, tasks, expectedTasks } = c.req.valid("json");
     return c.json(
-      await reorderTasks(projectId, tasks, c.get("userId"), expectedTasks),
+      await reorderTasks(
+        projectId,
+        tasks,
+        c.get("userId"),
+        expectedTasks,
+        await resolveVisibilityAccess(c),
+      ),
       200,
     );
   })
@@ -977,6 +1050,8 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       recurrence,
       customFields,
       draftAssetIds,
+      visibility,
+      parentTaskId,
     } = c.req.valid("json");
 
     const parsedStartDate =
@@ -1003,6 +1078,9 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       recurrence,
       customFields,
       draftAssetIds,
+      visibility,
+      parentTaskId,
+      canReadInternal: (await resolveVisibilityAccess(c)).tasks,
     });
 
     return c.json(task, 200);
@@ -1039,6 +1117,7 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       id,
       c.req.valid("query").view === "board",
       c.get("userId"),
+      await resolveVisibilityAccess(c),
     );
 
     return c.json(task, 200);
@@ -1054,6 +1133,14 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
       destinationStatus,
       currentUserId,
     });
+
+    return c.json(result, 200);
+  })
+  .openapi(updateTaskVisibilityRoute, async (c) => {
+    const { id } = c.req.valid("param");
+    const { visibility } = c.req.valid("json");
+
+    const result = await updateTaskVisibility(id, visibility, c.get("userId"));
 
     return c.json(result, 200);
   })
@@ -1123,7 +1210,10 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(exportTasksRoute, async (c) => {
     const { projectId } = c.req.valid("param");
 
-    const exportData = await exportTasks(projectId);
+    const exportData = await exportTasks(
+      projectId,
+      await resolveVisibilityAccess(c),
+    );
 
     return c.json(exportData, 200);
   })
@@ -1131,8 +1221,14 @@ const task = apiRouter<BaseVariables & { workspaceId: string }>()
     const { projectId } = c.req.valid("param");
     const { tasks } = c.req.valid("json");
     const currentUserId = c.get("userId");
+    const canReadInternal = (await resolveVisibilityAccess(c)).tasks;
 
-    const result = await importTasks(projectId, tasks, currentUserId);
+    const result = await importTasks(
+      projectId,
+      tasks,
+      currentUserId,
+      canReadInternal,
+    );
 
     return c.json(result, 200);
   })

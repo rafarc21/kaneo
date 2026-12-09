@@ -2,6 +2,8 @@ import { and, asc, eq, gt, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { projectTable, taskTable } from "../database/schema";
 import { workspaceIsActive } from "../workspace/archive/active-workspace-sql";
+import type { VisibilityAccess } from "../visibility/visibility-access";
+import { visibleTaskCondition } from "../visibility/visible-task-condition";
 import { boundedTaskRead } from "./bounded-read";
 
 export const BOARD_DESCRIPTION_MAX_BYTES = 64 * 1024;
@@ -27,6 +29,10 @@ export async function getDescriptionPage(
         eq(taskTable.projectId, options.publicProjectId),
         eq(projectTable.isPublic, true),
         workspaceIsActive(projectTable.workspaceId),
+        // A public link never leaks an internal task's description, no
+        // matter what the caller passes elsewhere. `SHARED_ONLY.tasks` is
+        // always false, so this is always a real condition, never `undefined`.
+        eq(taskTable.visibility, "shared"),
       );
     if (options.version)
       conditions.push(sql`${taskTable}.xmin::text = ${options.version}`);
@@ -60,7 +66,8 @@ export async function getDescriptionPage(
 export async function getDeferredDescriptionMatches(
   projectId: string,
   query: string,
-  after?: string,
+  after: string | undefined,
+  access: VisibilityAccess,
 ) {
   return boundedTaskRead(async (tx) => {
     const rows = await tx
@@ -72,6 +79,7 @@ export async function getDeferredDescriptionMatches(
           descriptionDeferred,
           sql`strpos(lower(${taskTable.description}), lower(${query})) > 0`,
           after ? gt(taskTable.id, after) : undefined,
+          visibleTaskCondition(access),
         ),
       )
       .orderBy(asc(taskTable.id))

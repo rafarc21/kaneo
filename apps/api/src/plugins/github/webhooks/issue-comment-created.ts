@@ -63,6 +63,10 @@ export async function handleIssueCommentCreated(
             taskId: existingLink.taskId,
             type: "comment",
             content: comment.body,
+            // Inbound webhook comments default internal until a staff
+            // member reviews and flips them, per the plan's global
+            // constraints.
+            visibility: "internal",
             externalUserName: comment.user?.login ?? "Unknown",
             externalUserAvatar: comment.user?.avatar_url ?? null,
             externalSource: "github",

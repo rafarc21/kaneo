@@ -28,6 +28,7 @@ async function importTasks(
   projectId: string,
   tasksToImport: ImportTask[],
   currentUserId?: string,
+  canReadInternal = false,
 ) {
   const project = await db.query.projectTable.findFirst({
     where: eq(projectTable.id, projectId),
@@ -38,6 +39,12 @@ async function importTasks(
       message: "Project not found",
     });
   }
+
+  // Same rule as create-task: without read_internal, every imported task is
+  // forced to shared regardless of the project's default.
+  const resolvedVisibility = canReadInternal
+    ? project.defaultTaskVisibility
+    : "shared";
 
   const assigneeIds = [
     ...new Set(
@@ -133,6 +140,7 @@ async function importTasks(
             priority,
             number: taskNumber,
             position,
+            visibility: resolvedVisibility,
           })
           .returning();
 

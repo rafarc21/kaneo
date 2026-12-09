@@ -53,6 +53,10 @@ describe("public project link metadata", () => {
           title: `Current ${status}`,
           description: "Current description",
           status,
+          // This test is about metadata redaction, not visibility; keep
+          // the tasks reachable through the public board like before the
+          // visibility feature existed.
+          visibility: "shared" as const,
         })),
       )
       .returning();

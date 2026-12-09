@@ -32,6 +32,10 @@ describe("API integration: external link integration secrets", () => {
         priority: "medium",
         number: 1,
         position: 1,
+        // This test is about redacting integration secrets, not
+        // visibility; keep the task reachable by a viewer like before the
+        // visibility feature existed.
+        visibility: "shared",
       })
       .returning();
 

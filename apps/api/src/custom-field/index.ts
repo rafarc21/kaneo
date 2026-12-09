@@ -6,6 +6,7 @@ import {
 } from "../openapi";
 import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { resolveVisibilityAccess } from "../visibility/resolve-visibility-access";
 import createCustomField from "./controllers/create-custom-field";
 import deleteCustomField from "./controllers/delete-custom-field";
 import getCustomFieldFilterValues from "./controllers/get-custom-field-filter-values";
@@ -270,7 +271,10 @@ const customField = apiRouter()
   )
   .openapi(getCustomFieldValuesByProjectRoute, async (c) =>
     c.json(
-      await getCustomFieldValuesByProject(c.req.valid("param").projectId),
+      await getCustomFieldValuesByProject(
+        c.req.valid("param").projectId,
+        await resolveVisibilityAccess(c),
+      ),
       200,
     ),
   )
@@ -279,7 +283,10 @@ const customField = apiRouter()
   )
   .openapi(getCustomFieldFilterValuesRoute, async (c) =>
     c.json(
-      await getCustomFieldFilterValues(c.req.valid("param").projectId),
+      await getCustomFieldFilterValues(
+        c.req.valid("param").projectId,
+        await resolveVisibilityAccess(c),
+      ),
       200,
     ),
   )

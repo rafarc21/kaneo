@@ -71,6 +71,9 @@ export function useWorkspacePermission() {
       canManageTeam: () => can.manageTeam,
       canUpdateMembers: () => can.updateMembers,
       canRemoveMembers: () => can.removeMembers,
+      canReadInternalTasks: () => can.readInternalTasks,
+      canReadInternalComments: () => can.readInternalComments,
+      canCreateComments: () => can.createComments,
       // Escape hatch for ad-hoc permission checks (uncached). Prefer adding
       // a capability above.
       hasPermission: async (permissions: Record<string, string[]>) => {

@@ -7,6 +7,8 @@ import {
   columnTable,
   customFieldDefinitionTable,
   customFieldValueTable,
+  projectTable,
+  taskRelationTable,
   taskTable,
   userTable,
 } from "../../database/schema";
@@ -17,10 +19,12 @@ import {
   readOptions,
 } from "../../custom-field/choice-options";
 import { publishEvent } from "../../events";
+import { findInaccessibleProjectIds } from "../../project-access/find-inaccessible-project-ids";
 import {
   assertAssignableUser,
   getProjectWorkspaceId,
 } from "../../utils/assert-assignable-user";
+import type { Visibility } from "../../visibility/visibility";
 import type { TaskRecurrence } from "../recurrence/schema";
 import {
   assertRequiredCustomFields,
@@ -29,6 +33,7 @@ import {
 } from "../validate-task-fields";
 import { claimTaskNumber } from "./claim-task-numbers";
 import { nextTaskPosition } from "./next-task-position";
+import { lockTaskRow } from "./with-locked-task";
 
 type CustomFieldInput = {
   fieldId: string;
@@ -64,6 +69,9 @@ async function createTask({
   recurrence,
   customFields,
   draftAssetIds,
+  visibility,
+  canReadInternal,
+  parentTaskId,
 }: {
   projectId: string;
   currentUserId: string;
@@ -77,6 +85,13 @@ async function createTask({
   recurrence?: TaskRecurrence;
   customFields?: CustomFieldInput[];
   draftAssetIds?: string[];
+  visibility?: Visibility;
+  canReadInternal: boolean;
+  // Create the task as a subtask of this task in the same transaction as
+  // the insert, so an internal parent forces the child internal before
+  // task.created is published -- no window where the child is briefly
+  // shared and visible to webhooks/plugins (round-4 finding #1).
+  parentTaskId?: string;
 }) {
   const resolvedStatus = status || "to-do";
   const resolvedPriority = priority || "no-priority";
@@ -85,6 +100,19 @@ async function createTask({
   const normalizedUserId = userId?.trim() || undefined;
 
   await assertValidTaskStatus(resolvedStatus, projectId);
+
+  // A caller lacking read_internal can never create an internal task, even
+  // if it asks for one explicitly: the body value is silently coerced to
+  // shared rather than rejected, matching the create-ignores-the-attempt
+  // behavior other optional fields get in this controller.
+  const [projectRow] = await db
+    .select({ defaultTaskVisibility: projectTable.defaultTaskVisibility })
+    .from(projectTable)
+    .where(eq(projectTable.id, projectId))
+    .limit(1);
+  const resolvedVisibility: Visibility = canReadInternal
+    ? (visibility ?? projectRow?.defaultTaskVisibility ?? "shared")
+    : "shared";
 
   const allFields = await db
     .select()
@@ -159,77 +187,156 @@ async function createTask({
       message: "Create the task in an open column to make it repeat",
     });
 
-  const { createdTask, workspaceId } = await db.transaction(async (tx) => {
-    const taskNumber = await claimTaskNumber(projectId, tx);
-    const workspaceId = await getProjectWorkspaceId(projectId, tx);
-    const nextPosition = await nextTaskPosition(
-      tx,
-      projectId,
-      resolvedStatus,
-      column?.id ?? null,
-    );
-
-    const [task] = await tx
-      .insert(taskTable)
-      .values({
+  const { createdTask, workspaceId, parentTask } = await db.transaction(
+    async (tx) => {
+      const taskNumber = await claimTaskNumber(projectId, tx);
+      const workspaceId = await getProjectWorkspaceId(projectId, tx);
+      const nextPosition = await nextTaskPosition(
+        tx,
         projectId,
-        userId: normalizedUserId ?? null,
-        title: title || "",
-        status: resolvedStatus,
-        columnId: column?.id ?? null,
-        startDate: startDate || null,
-        dueDate: dueDate || null,
-        description: description || "",
-        priority: resolvedPriority,
-        recurrence: recurrence ?? null,
-        number: taskNumber,
-        position: nextPosition,
-      })
-      .returning();
-
-    if (task && draftAssetIds?.length) {
-      const referenced = extractAssetIds(description);
-      const ids = [...new Set(draftAssetIds)].filter((id) =>
-        referenced.has(id),
+        resolvedStatus,
+        column?.id ?? null,
       );
-      if (ids.length) {
-        const claimed = await tx
-          .update(assetTable)
-          .set({
-            taskId: task.id,
-            surface: "description",
-            workspaceId,
-          })
-          .where(
-            and(
-              inArray(assetTable.id, ids),
-              eq(assetTable.projectId, projectId),
-              eq(assetTable.createdBy, currentUserId),
-              eq(assetTable.surface, "draft"),
-              isNull(assetTable.taskId),
-            ),
-          )
-          .returning({ id: assetTable.id });
-        if (claimed.length !== ids.length)
-          throw new HTTPException(400, {
-            message:
-              "Some staged uploads are unavailable or belong to another owner/project",
+
+      let parentTask:
+        | { id: string; projectId: string; visibility: Visibility }
+        | undefined;
+      let finalVisibility = resolvedVisibility;
+
+      if (parentTaskId) {
+        // Locked (not a plain read), through the same `lockTaskRow` helper
+        // `withLockedTask` and create-task-relation use, because
+        // `finalVisibility` below acts on the parent's visibility. Without
+        // the lock, a concurrent `PUT /task/visibility/:id` on the parent
+        // could commit a flip in between this read and this transaction's
+        // commit, leaving the new subtask (and its published `task.created`
+        // event) on the stale pre-flip value.
+        //
+        // Scoped to the same workspace as the project the new task is being
+        // created in -- the same boundary create-task-relation enforces for
+        // its source task, so this path can't be used to reference a task
+        // in another workspace.
+        const lockedParent = await lockTaskRow(tx, parentTaskId);
+
+        if (!lockedParent || lockedParent.workspaceId !== workspaceId) {
+          throw new HTTPException(404, {
+            message: "Parent task not found",
           });
+        }
+        parentTask = {
+          id: lockedParent.before.id,
+          projectId: lockedParent.before.projectId,
+          visibility: lockedParent.before.visibility,
+        };
+
+        // Round-5 security review (issue #14): a hidden parent must 404
+        // exactly like a missing one -- the same convention the normal
+        // relation-creation route (create-task-relation.ts) already
+        // follows for its source/target tasks. Without this, a caller with
+        // task:create but not task:read_internal could tell a missing
+        // parent (404) apart from a shared one (200) apart from an
+        // internal one (200, but internal) just by watching this
+        // response, an existence+visibility oracle this shortcut must not
+        // open up. The same route also requires the caller to have access
+        // to the PARENT's project specifically (not just permission to
+        // create tasks in general), matching the `assertProjectAccess`
+        // check create-task-relation makes on its target task.
+        if (parentTask.visibility === "internal" && !canReadInternal) {
+          throw new HTTPException(404, {
+            message: "Parent task not found",
+          });
+        }
+        const inaccessibleParentProjectIds = await findInaccessibleProjectIds(
+          currentUserId,
+          [parentTask.projectId],
+        );
+        if (inaccessibleParentProjectIds.length > 0) {
+          throw new HTTPException(404, {
+            message: "Parent task not found",
+          });
+        }
+
+        // An internal parent forces the new subtask internal regardless of
+        // the project default or any explicit `visibility` in the body --
+        // the same parent-wins rule create-task-relation applies when a
+        // subtask is linked after the fact, but applied before the first
+        // insert so task.created never observes the pre-inheritance value.
+        if (parentTask.visibility === "internal") {
+          finalVisibility = "internal";
+        }
       }
-    }
 
-    if (task && mergedCustomFields.length) {
-      await tx.insert(customFieldValueTable).values(
-        mergedCustomFields.map(({ fieldId, value }) => ({
-          taskId: task.id,
-          fieldId,
-          value: value.trim(),
-        })),
-      );
-    }
+      const [task] = await tx
+        .insert(taskTable)
+        .values({
+          projectId,
+          userId: normalizedUserId ?? null,
+          title: title || "",
+          status: resolvedStatus,
+          columnId: column?.id ?? null,
+          startDate: startDate || null,
+          dueDate: dueDate || null,
+          description: description || "",
+          priority: resolvedPriority,
+          recurrence: recurrence ?? null,
+          number: taskNumber,
+          position: nextPosition,
+          visibility: finalVisibility,
+        })
+        .returning();
 
-    return { createdTask: task, workspaceId };
-  });
+      if (task && parentTask) {
+        await tx.insert(taskRelationTable).values({
+          sourceTaskId: parentTask.id,
+          targetTaskId: task.id,
+          relationType: "subtask",
+        });
+      }
+
+      if (task && draftAssetIds?.length) {
+        const referenced = extractAssetIds(description);
+        const ids = [...new Set(draftAssetIds)].filter((id) =>
+          referenced.has(id),
+        );
+        if (ids.length) {
+          const claimed = await tx
+            .update(assetTable)
+            .set({
+              taskId: task.id,
+              surface: "description",
+              workspaceId,
+            })
+            .where(
+              and(
+                inArray(assetTable.id, ids),
+                eq(assetTable.projectId, projectId),
+                eq(assetTable.createdBy, currentUserId),
+                eq(assetTable.surface, "draft"),
+                isNull(assetTable.taskId),
+              ),
+            )
+            .returning({ id: assetTable.id });
+          if (claimed.length !== ids.length)
+            throw new HTTPException(400, {
+              message:
+                "Some staged uploads are unavailable or belong to another owner/project",
+            });
+        }
+      }
+
+      if (task && mergedCustomFields.length) {
+        await tx.insert(customFieldValueTable).values(
+          mergedCustomFields.map(({ fieldId, value }) => ({
+            taskId: task.id,
+            fieldId,
+            value: value.trim(),
+          })),
+        );
+      }
+
+      return { createdTask: task, workspaceId, parentTask };
+    },
+  );
 
   if (!createdTask) {
     throw new HTTPException(500, {
@@ -246,6 +353,20 @@ async function createTask({
     type: "created",
     content: null,
   });
+
+  if (parentTask) {
+    // Mirrors create-task-relation's own post-commit publish so the parent's
+    // subtask list still updates over the websocket as if the two API calls
+    // had been made separately.
+    await publishEvent("task-relation.created", {
+      sourceTaskId: parentTask.id,
+      targetTaskId: createdTask.id,
+      relationType: "subtask",
+      taskId: parentTask.id,
+      projectId: parentTask.projectId,
+      userId: currentUserId,
+    });
+  }
 
   return {
     ...createdTask,

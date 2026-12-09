@@ -113,6 +113,7 @@ describe("status, comment and mention delivery", () => {
       task.id,
       actor.user.id,
       `<kaneo-mention id="${recipient.user.id}">Recipient</kaneo-mention>`,
+      { visibility: "shared" },
     );
 
     await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
@@ -154,6 +155,7 @@ describe("status, comment and mention delivery", () => {
           kind === "mention"
             ? `<kaneo-mention id="${recipient.user.id}" label="Recipient"></kaneo-mention> please review`
             : "Please review",
+          { visibility: "shared" },
         );
       }
       await vi.waitFor(() => expect(send).toHaveBeenCalledTimes(1));
@@ -205,11 +207,14 @@ describe("status, comment and mention delivery", () => {
       status: "in-progress",
       currentUserId: recipient.user.id,
     });
-    await createComment(task.id, recipient.user.id, "My own comment");
+    await createComment(task.id, recipient.user.id, "My own comment", {
+      visibility: "shared",
+    });
     await createComment(
       task.id,
       recipient.user.id,
       `<kaneo-mention id="${recipient.user.id}">Me</kaneo-mention>`,
+      { visibility: "shared" },
     );
     expect(await db.select().from(schema.notificationTable)).toEqual([]);
     expect(send).not.toHaveBeenCalled();

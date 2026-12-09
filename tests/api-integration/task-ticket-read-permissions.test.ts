@@ -1,8 +1,10 @@
+import { createHash, randomUUID } from "node:crypto";
 import { eq } from "drizzle-orm";
 import { beforeEach, describe, expect, it } from "vite-plus/test";
 import db, { schema } from "../../apps/api/src/database";
 import { createApp } from "../../apps/api/src/index";
 import type { PermissionMap } from "../../apps/api/src/utils/role-permissions";
+import { mockAnonymousSession, mockAuthenticatedSession } from "./helpers/auth";
 import { resetTestDatabase } from "./helpers/database";
 import {
   createProjectFixture,
@@ -37,6 +39,10 @@ describe("ticket alias current read grants", () => {
             number: 12,
             title: "Private title",
             description: "Private description",
+            // This test is about task:read permission scoping, not
+            // visibility; keep the task reachable like before the
+            // visibility feature existed.
+            visibility: "shared",
           })
           .returning();
         const { app } = createApp();
@@ -64,6 +70,57 @@ describe("ticket alias current read grants", () => {
     );
   }
 
+  it("a scoped API key without read_internal gets 404 on an internal task even for an instance admin", async () => {
+    const admin = await createWorkspaceMember({ role: "owner" });
+    await db
+      .update(schema.userTable)
+      .set({ role: "admin" })
+      .where(eq(schema.userTable.id, admin.user.id));
+    const { project } = await createProjectFixture({
+      workspaceId: admin.workspace.id,
+      slug: "ADM",
+    });
+    const [task] = await db
+      .insert(schema.taskTable)
+      .values({
+        projectId: project.id,
+        number: 7,
+        title: "Internal admin task",
+        visibility: "internal",
+      })
+      .returning();
+
+    const key = `test_${randomUUID()}`;
+    await db.insert(schema.apikeyTable).values({
+      referenceId: admin.user.id,
+      userId: admin.user.id,
+      key: createHash("sha256").update(key).digest("base64url"),
+      // Scoped to task:read only -- deliberately missing read_internal.
+      permissions: JSON.stringify({ task: ["read"] }),
+      enabled: true,
+      rateLimitEnabled: false,
+      createdAt: new Date(),
+      updatedAt: new Date(),
+    });
+
+    const { app } = createApp();
+    const path = "/api/task/by-ticket-id/ADM-7";
+
+    mockAnonymousSession();
+    const scopedRes = await app.request(path, {
+      headers: { "x-api-key": key },
+    });
+    expect(scopedRes.status).toBe(404);
+
+    // Control: the same admin through a normal session (no key restriction)
+    // can see it -- proving instance-admin status alone grants full
+    // visibility, so the scoped key above is what must gate the result.
+    mockAuthenticatedSession(admin.user);
+    const sessionRes = await app.request(path);
+    expect(sessionRes.status).toBe(200);
+    expect(await sessionRes.json()).toMatchObject({ id: task.id });
+  });
+
   it("excludes another workspace's identically named role before ambiguity and active-project ranking", async () => {
     const reader = await createReadSurfaceReader("api-key", { task: ["read"] });
     const other = await createWorkspaceMember();
@@ -88,12 +145,21 @@ describe("ticket alias current read grants", () => {
     });
     const [task] = await db
       .insert(schema.taskTable)
-      .values({ projectId: allowed.project.id, number: 12, title: "Readable" })
+      .values({
+        projectId: allowed.project.id,
+        number: 12,
+        title: "Readable",
+        // This test is about workspace/project scoping, not visibility;
+        // keep both tasks reachable like before the visibility feature
+        // existed.
+        visibility: "shared",
+      })
       .returning();
     await db.insert(schema.taskTable).values({
       projectId: hidden.project.id,
       number: 12,
       title: "Hidden",
+      visibility: "shared",
     });
     const { app } = createApp();
     const lookup = (query = "") =>

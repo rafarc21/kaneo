@@ -7,6 +7,7 @@ import {
 } from "../openapi";
 import { requireWorkspacePermission } from "../utils/require-workspace-permission";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { resolveVisibilityAccess } from "../visibility/resolve-visibility-access";
 import assignLabelToTask from "./controllers/assign-label-to-task";
 import createLabel from "./controllers/create-label";
 import deleteLabel from "./controllers/delete-label";
@@ -229,7 +230,11 @@ const label = apiRouter<BaseVariables & { workspaceId: string }>()
   .openapi(getWorkspaceLabelsRoute, async (c) => {
     const { workspaceId } = c.req.valid("param");
     return c.json(
-      await getLabelsByWorkspaceId(workspaceId, c.get("userId")),
+      await getLabelsByWorkspaceId(
+        workspaceId,
+        c.get("userId"),
+        await resolveVisibilityAccess(c),
+      ),
       200,
     );
   })
@@ -237,7 +242,14 @@ const label = apiRouter<BaseVariables & { workspaceId: string }>()
     const { name, color, workspaceId, taskId } = c.req.valid("json");
     const userId = c.get("userId");
     return c.json(
-      await createLabel(name, color, taskId, workspaceId, userId),
+      await createLabel(
+        name,
+        color,
+        taskId,
+        workspaceId,
+        userId,
+        (await resolveVisibilityAccess(c)).tasks,
+      ),
       200,
     );
   })
@@ -249,7 +261,15 @@ const label = apiRouter<BaseVariables & { workspaceId: string }>()
     const { id } = c.req.valid("param");
     const { taskId } = c.req.valid("json");
     const userId = c.get("userId");
-    return c.json(await assignLabelToTask(id, taskId, userId), 200);
+    return c.json(
+      await assignLabelToTask(
+        id,
+        taskId,
+        userId,
+        (await resolveVisibilityAccess(c)).tasks,
+      ),
+      200,
+    );
   })
   .openapi(detachLabelFromTaskRoute, async (c) => {
     const { id } = c.req.valid("param");

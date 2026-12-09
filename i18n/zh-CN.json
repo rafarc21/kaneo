@@ -907,7 +907,8 @@
 				"member": "成员",
 				"invitation": "邀请",
 				"team": "团队",
-				"ac": "角色与权限"
+				"ac": "角色与权限",
+				"comment": "Comments"
 			},
 			"permissions": {
 				"project": {
@@ -952,6 +953,10 @@
 					"assign": {
 						"label": "指派",
 						"description": "可以将任务指派给成员"
+					},
+					"read_internal": {
+						"description": "View tasks marked internal, hidden from roles without this permission.",
+						"label": "View internal tasks"
 					}
 				},
 				"label": {
@@ -1054,6 +1059,16 @@
 					"delete": {
 						"label": "删除",
 						"description": "可以删除自定义角色。"
+					}
+				},
+				"comment": {
+					"create": {
+						"description": "Add comments to tasks.",
+						"label": "Create comments"
+					},
+					"read_internal": {
+						"description": "View comments marked internal, hidden from roles without this permission.",
+						"label": "View internal comments"
 					}
 				}
 			},
@@ -1168,7 +1183,13 @@
 			"moveDialogTitle": "移动到其他工作区？",
 			"moveTargetLabel": "工作区",
 			"moving": "正在移动...",
-			"tasksTitle": "任务"
+			"tasksTitle": "任务",
+			"defaultTaskVisibility": {
+				"description": "What new tasks in this project default to.",
+				"internal": "Internal",
+				"label": "New task visibility",
+				"shared": "Shared"
+			}
 		},
 		"projectIntegrations": {
 			"pageTitle": "集成",
@@ -3265,7 +3286,13 @@
 			},
 			"importedFrom": "从 {{source}} 导入",
 			"importedBy": "由 {{name}} 导入",
-			"commentedOnForge": "在 {{forge}} 上评论"
+			"commentedOnForge": "在 {{forge}} 上评论",
+			"visibility": {
+				"internal": "Internal",
+				"internalMarker": "Internal comment",
+				"shared": "Shared",
+				"toggle": "Change comment visibility"
+			}
 		},
 		"movedFromOtherProject": "将任务从其它项目移动到「{{to}}」"
 	},
@@ -3878,6 +3905,14 @@
 			"durationSeconds": "{{seconds, number}}秒",
 			"durationMinutes": "{{minutes, number}}分",
 			"durationHoursMinutes": "{{hours, number}}小时 {{minutes, number}}分"
+		},
+		"visibility": {
+			"internal": "Internal",
+			"internalBadge": "Internal task",
+			"label": "Visibility",
+			"shared": "Shared",
+			"toggleTooltip": "Change task visibility",
+			"updateError": "Failed to update task visibility"
 		}
 	},
 	"invitations": {

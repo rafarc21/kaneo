@@ -8,11 +8,19 @@ import {
 } from "../../database/schema";
 import { projectAccessCondition } from "../../project-access/project-access-condition";
 import { taskIsCompleted } from "../../task/task-is-completed";
+import {
+  SHARED_ONLY,
+  type VisibilityAccess,
+} from "../../visibility/visibility-access";
+import { visibleTaskCondition } from "../../visibility/visible-task-condition";
 
 async function getTaskRelations(
   taskId: string,
   workspaceId: string,
   userId: string,
+  // Fail closed: a caller that forgets to resolve the request's visibility
+  // access never sees a relation to an internal task through this list.
+  access: VisibilityAccess = SHARED_ONLY,
 ) {
   const relations = await db
     .select({
@@ -72,6 +80,7 @@ async function getTaskRelations(
           inArray(taskTable.id, [...taskIds]),
           eq(projectTable.workspaceId, workspaceId),
           projectAccessCondition(userId, projectTable.id),
+          visibleTaskCondition(access),
         ),
       );
 

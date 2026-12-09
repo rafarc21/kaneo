@@ -206,6 +206,10 @@ async function setup(type: "github" | "gitea" | "gitlab") {
       number: 1,
       status: "to-do",
       columnId: columns.todo.id,
+      // This suite is about provider sync scope and leases, not visibility;
+      // an internal task is never sync-eligible, so keep it shared like
+      // before the visibility feature existed.
+      visibility: "shared",
     })
     .returning();
   const assign = () =>
@@ -355,6 +359,9 @@ describe.each(["github", "gitea", "gitlab"] as const)(
           title: "Unmatched task",
           number: index + 2,
           status: "to-do",
+          // Excluded by the label rule, same as before the visibility
+          // feature existed; keep that the only reason, not visibility.
+          visibility: "shared" as const,
         })),
       );
       const guard = vi.spyOn(eligibility, "canSyncTask");
@@ -1764,6 +1771,19 @@ describe.each(["github", "gitea", "gitlab"] as const)(
       const links = await db.query.externalLinkTable.findMany();
       expect(links).toHaveLength(1);
       expect(links[0]!.externalId).toBe("99");
+      // Imported tasks default to internal per spec, and the webhook's own
+      // canSyncTask check already paused the link's sync filter for that
+      // reason. Staff review both unhides the task and resumes the paused
+      // filter (the resume flow itself is covered elsewhere), so apply
+      // both effects directly here rather than assuming the webhook
+      // import granted shared, sync-eligible status on its own.
+      await db
+        .update(schema.taskTable)
+        .set({ visibility: "shared" })
+        .where(eq(schema.taskTable.id, links[0]!.taskId));
+      await updateExternalLink(links[0]!.id, {
+        metadata: { syncFilterPaused: false },
+      });
       expect(await canSyncTask(links[0]!.taskId, f.integration.id)).toBe(true);
       expect(
         await db.query.taskTable.findMany({
@@ -1783,6 +1803,10 @@ it("exports a burst larger than the database pool without exhausting lease conne
         projectId: f.project.id,
         number: index + 2,
         title: `Burst task ${index}`,
+        // This suite is about lease connection bounds, not visibility; an
+        // internal task is never sync-eligible, so keep it shared like
+        // before the visibility feature existed.
+        visibility: "shared" as const,
       })),
     )
     .returning();
@@ -1813,7 +1837,12 @@ it("lets an unrelated export proceed while two provider calls are slow", async (
   await f.assign();
   const [other] = await db
     .insert(schema.taskTable)
-    .values({ projectId: f.project.id, number: 2, title: "Fast task" })
+    .values({
+      projectId: f.project.id,
+      number: 2,
+      title: "Fast task",
+      visibility: "shared",
+    })
     .returning();
   await db.insert(schema.labelTable).values({
     taskId: other!.id,
@@ -1842,7 +1871,12 @@ it("lets an unrelated export proceed while two provider calls are slow", async (
   });
   const [secondSlow] = await db
     .insert(schema.taskTable)
-    .values({ projectId: f.project.id, number: 3, title: "Second slow task" })
+    .values({
+      projectId: f.project.id,
+      number: 3,
+      title: "Second slow task",
+      visibility: "shared",
+    })
     .returning();
   await db.insert(schema.labelTable).values({
     taskId: secondSlow!.id,
@@ -1950,6 +1984,7 @@ it("refreshes scope once after a bulk run pauses multiple links", async () => {
       title: "Other linked task",
       number: 2,
       status: "to-do",
+      visibility: "shared",
     })
     .returning();
   await db.insert(schema.externalLinkTable).values(
@@ -2014,6 +2049,7 @@ it("continues after a task export throws and leaves failed tasks available for e
       number: 2,
       status: f.columns.todo.slug,
       columnId: f.columns.todo.id,
+      visibility: "shared",
     })
     .returning();
   await db.insert(schema.labelTable).values({

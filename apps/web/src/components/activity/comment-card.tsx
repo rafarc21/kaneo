@@ -1,6 +1,8 @@
 import { useQueryClient } from "@tanstack/react-query";
 import {
   ExternalLink,
+  EyeIcon,
+  EyeOffIcon,
   FolderGit,
   Pencil,
   Trash2,
@@ -27,9 +29,11 @@ import {
 } from "@/components/ui/tooltip";
 import useDeleteComment from "@/hooks/mutations/comment/use-delete-comment";
 import useUpdateComment from "@/hooks/mutations/comment/use-update-comment";
+import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { formatDateTime, formatRelativeTime } from "@/lib/format";
 import { getInitials } from "@/lib/get-initials";
 import { toast } from "@/lib/toast";
+import type { Visibility } from "@/types/task";
 
 const forges = {
   github: { name: "GitHub", Icon: GithubIcon },
@@ -58,6 +62,7 @@ type CommentCardProps = {
   importedBy?: string;
   externalSource?: string | null;
   externalUrl?: string | null;
+  visibility?: Visibility;
 };
 
 export default function CommentCard({
@@ -69,17 +74,25 @@ export default function CommentCard({
   externalSource,
   externalUrl,
   importedBy,
+  visibility,
 }: CommentCardProps) {
   const { t } = useTranslation();
   const { user: currentUser } = useAuth();
+  const { canReadInternalComments } = useWorkspacePermission();
   const [isEditing, setIsEditing] = useState(false);
   const [editedContent, setEditedContent] = useState(content);
+  const [editedVisibility, setEditedVisibility] = useState<Visibility>(
+    visibility ?? "shared",
+  );
   const { mutateAsync: updateComment, isPending } = useUpdateComment();
   const { mutate: deleteComment, isPending: isDeleting } =
     useDeleteComment(taskId);
   const queryClient = useQueryClient();
 
   const canEdit = currentUser?.id === user?.id;
+  // The author can only re-decide visibility if they can still read internal
+  // comments -- otherwise they could hide a comment from themselves.
+  const canToggleVisibility = canEdit && canReadInternalComments();
   const forge = forgeOf(externalSource);
   const sourceName = forge
     ? forge.name
@@ -106,13 +119,21 @@ export default function CommentCard({
 
   const handleEdit = useCallback(() => {
     setEditedContent(content);
+    setEditedVisibility(visibility ?? "shared");
     setIsEditing(true);
-  }, [content]);
+  }, [content, visibility]);
 
   const handleCancel = useCallback(() => {
     setEditedContent(content);
+    setEditedVisibility(visibility ?? "shared");
     setIsEditing(false);
-  }, [content]);
+  }, [content, visibility]);
+
+  const toggleEditedVisibility = useCallback(() => {
+    setEditedVisibility((current) =>
+      current === "internal" ? "shared" : "internal",
+    );
+  }, []);
 
   const handleSave = useCallback(async () => {
     if (!editedContent.trim()) {
@@ -129,6 +150,7 @@ export default function CommentCard({
       await updateComment({
         activityId: commentId,
         comment: editedContent,
+        ...(canToggleVisibility ? { visibility: editedVisibility } : {}),
       });
 
       setIsEditing(false);
@@ -139,9 +161,11 @@ export default function CommentCard({
       toast.error(t("activity:comment.failedToUpdate"));
     }
   }, [
+    canToggleVisibility,
     commentId,
     currentUser?.id,
     editedContent,
+    editedVisibility,
     queryClient,
     t,
     taskId,
@@ -213,6 +237,24 @@ export default function CommentCard({
               {importedBy &&
                 ` · ${t("activity:comment.importedBy", { name: importedBy })}`}
             </span>
+          )}
+          {visibility === "internal" && (
+            <Tooltip>
+              <TooltipTrigger asChild>
+                <button
+                  type="button"
+                  aria-label={t("activity:comment.visibility.internalMarker")}
+                  className="inline-flex shrink-0 cursor-default items-center text-muted-foreground/60 outline-none focus-visible:ring-2 focus-visible:ring-ring/70 focus-visible:ring-offset-2 focus-visible:ring-offset-background"
+                >
+                  <EyeOffIcon className="size-3" aria-hidden="true" />
+                </button>
+              </TooltipTrigger>
+              <TooltipContent>
+                <p className="text-xs">
+                  {t("activity:comment.visibility.internal")}
+                </p>
+              </TooltipContent>
+            </Tooltip>
           )}
           <Tooltip>
             <TooltipTrigger asChild>
@@ -304,25 +346,55 @@ export default function CommentCard({
         </div>
 
         {isEditing && (
-          <div className="flex items-center justify-end gap-2 border-border/70 border-t bg-card/60 px-3 py-2">
-            <Button
-              variant="secondary"
-              size="sm"
-              onClick={handleCancel}
-              disabled={isPending}
-              className="h-7 px-2.5 text-xs"
-            >
-              {t("common:actions.cancel")}
-            </Button>
-            <Button
-              variant="default"
-              size="sm"
-              onClick={handleSave}
-              disabled={isPending || !editedContent.trim()}
-              className="h-7 px-2.5 text-xs"
-            >
-              {t("activity:comment.save")}
-            </Button>
+          <div className="flex items-center justify-between gap-2 border-border/70 border-t bg-card/60 px-3 py-2">
+            {canToggleVisibility ? (
+              <Tooltip>
+                <TooltipTrigger asChild>
+                  <Button
+                    type="button"
+                    variant="ghost"
+                    size="sm"
+                    onClick={toggleEditedVisibility}
+                    aria-pressed={editedVisibility === "internal"}
+                    className="h-7 gap-1 px-2.5 text-xs text-muted-foreground"
+                  >
+                    {editedVisibility === "internal" ? (
+                      <EyeOffIcon className="size-3.5" />
+                    ) : (
+                      <EyeIcon className="size-3.5" />
+                    )}
+                    {t(`activity:comment.visibility.${editedVisibility}`)}
+                  </Button>
+                </TooltipTrigger>
+                <TooltipContent>
+                  <p className="text-xs">
+                    {t("activity:comment.visibility.toggle")}
+                  </p>
+                </TooltipContent>
+              </Tooltip>
+            ) : (
+              <span />
+            )}
+            <div className="flex items-center gap-2">
+              <Button
+                variant="secondary"
+                size="sm"
+                onClick={handleCancel}
+                disabled={isPending}
+                className="h-7 px-2.5 text-xs"
+              >
+                {t("common:actions.cancel")}
+              </Button>
+              <Button
+                variant="default"
+                size="sm"
+                onClick={handleSave}
+                disabled={isPending || !editedContent.trim()}
+                className="h-7 px-2.5 text-xs"
+              >
+                {t("activity:comment.save")}
+              </Button>
+            </div>
           </div>
         )}
       </div>

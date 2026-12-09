@@ -45,6 +45,7 @@ export function useProjectAutosave({
       description: project?.description || "",
       icon: project?.icon || "Layout",
       includeSubtasks: project?.includeSubtasks ?? true,
+      defaultTaskVisibility: project?.defaultTaskVisibility ?? "shared",
     },
   });
 
@@ -62,6 +63,7 @@ export function useProjectAutosave({
       description: project.description || "",
       icon: project.icon || "Layout",
       includeSubtasks: project.includeSubtasks ?? true,
+      defaultTaskVisibility: project.defaultTaskVisibility ?? "shared",
     };
     lastSavedRef.current = normalizeProjectValues(nextValues);
 
@@ -91,6 +93,9 @@ export function useProjectAutosave({
       changes.includeSubtasks =
         form.getFieldState("includeSubtasks").isDirty &&
         changes.includeSubtasks;
+      changes.defaultTaskVisibility =
+        form.getFieldState("defaultTaskVisibility").isDirty &&
+        changes.defaultTaskVisibility;
       if (!hasProjectFieldChanges(changes)) return true;
 
       isSavingRef.current = true;
@@ -122,6 +127,9 @@ export function useProjectAutosave({
             ...(changes.includeSubtasks
               ? { includeSubtasks: normalizedData.includeSubtasks }
               : {}),
+            ...(changes.defaultTaskVisibility
+              ? { defaultTaskVisibility: normalizedData.defaultTaskVisibility }
+              : {}),
           });
 
           const currentValues = normalizeProjectValues(form.getValues());
@@ -143,6 +151,8 @@ export function useProjectAutosave({
             description: updatedProject.description ?? "",
             icon: updatedProject.icon ?? "Layout",
             includeSubtasks: updatedProject.includeSubtasks ?? true,
+            defaultTaskVisibility:
+              updatedProject.defaultTaskVisibility ?? "shared",
           });
           form.reset(savedValues);
           lastSavedRef.current = savedValues;

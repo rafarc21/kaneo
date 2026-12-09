@@ -49,6 +49,10 @@ async function setup() {
       title: "Linked",
       description: "Original description",
       number: 1,
+      // This suite is about GitHub description round-tripping, not
+      // visibility; an internal task is never sync-eligible, so keep it
+      // shared like before the visibility feature existed.
+      visibility: "shared",
     })
     .returning();
   const link = {

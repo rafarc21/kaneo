@@ -19,6 +19,8 @@ async function createTask(
   customFields?: { fieldId: string; value: string }[],
   draftAssetIds?: string[],
   recurrence?: CreateTaskRequest["recurrence"],
+  visibility?: CreateTaskRequest["visibility"],
+  parentTaskId?: string,
 ) {
   if (!projectId) {
     throw new Error("No project selected for task creation");
@@ -36,6 +38,8 @@ async function createTask(
       recurrence,
       customFields,
       draftAssetIds,
+      visibility,
+      parentTaskId,
     },
     param: { projectId },
   });

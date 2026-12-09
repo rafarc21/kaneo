@@ -4,6 +4,7 @@ import { useTaskCardFields } from "@/components/custom-fields/use-task-card-fiel
 import TaskPriorityPopover from "@/components/task/task-priority-popover";
 import { TaskPullRequests } from "@/components/task/task-pull-requests";
 import { TaskRecurrenceBadge } from "@/components/task/task-recurrence-badge";
+import { TaskVisibilityBadge } from "@/components/task/task-visibility-badge";
 import { AssigneeButton } from "@/components/task-chips/assignee-button";
 import { ChecklistChip } from "@/components/task-chips/checklist-chip";
 import { DueDateChip } from "@/components/task-chips/due-date-chip";
@@ -79,6 +80,7 @@ export function TaskRowBody({
 
       <div className="flex min-w-0 flex-1 items-center gap-2">
         <span className="truncate text-foreground text-sm">{task.title}</span>
+        <TaskVisibilityBadge task={task} />
         <div className="flex shrink-0 items-center gap-0.5">
           <SubtasksChip
             task={task}

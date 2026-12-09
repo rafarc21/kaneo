@@ -142,6 +142,35 @@ export async function resolveAssetBearerOrCookie(c: Context): Promise<{
   apiKeyId?: string;
   apiKeyPermissions?: Record<string, string[]> | null;
 }> {
+  return resolveAssetBearerOrCookieInner(c);
+}
+
+// Same resolution as `resolveAssetBearerOrCookie`, but returns `null`
+// instead of throwing 401 when the request carries no credentials (or
+// malformed ones). Lets a public-asset route tell an anonymous/public-link
+// visitor apart from an authenticated caller without raising on the
+// anonymous case, while still surfacing other failures (e.g. a disabled
+// API key) as errors.
+export async function tryResolveAssetBearerOrCookie(c: Context): Promise<{
+  userId: string;
+  apiKeyId?: string;
+  apiKeyPermissions?: Record<string, string[]> | null;
+} | null> {
+  try {
+    return await resolveAssetBearerOrCookieInner(c);
+  } catch (error) {
+    if (error instanceof HTTPException && error.status === 401) {
+      return null;
+    }
+    throw error;
+  }
+}
+
+async function resolveAssetBearerOrCookieInner(c: Context): Promise<{
+  userId: string;
+  apiKeyId?: string;
+  apiKeyPermissions?: Record<string, string[]> | null;
+}> {
   const { token, malformed } = parseBearerToken(c.req.header("Authorization"));
   if (malformed) {
     throw new HTTPException(401, { message: "Unauthorized" });

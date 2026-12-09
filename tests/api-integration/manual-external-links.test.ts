@@ -28,7 +28,15 @@ async function context(role = "member") {
   });
   const [task] = await db
     .insert(schema.taskTable)
-    .values({ projectId: project.id, title: "Task", number: 1 })
+    .values({
+      projectId: project.id,
+      title: "Task",
+      number: 1,
+      // These tests are about link read/write permissions, not visibility;
+      // keep the task reachable by a viewer like before the visibility
+      // feature existed.
+      visibility: "shared",
+    })
     .returning();
   return { ...member, project, task };
 }

@@ -1,4 +1,4 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import { requireWorkspaceEntitlement } from "../billing/controllers/require-entitlement";
 import { requireEntitlement } from "../billing/require-entitlement-middleware";
@@ -28,6 +28,7 @@ import {
 } from "../utils/require-workspace-permission";
 import { validateWorkspaceAccess } from "../utils/validate-workspace-access";
 import { workspaceAccess } from "../utils/workspace-access-middleware";
+import { resolveVisibilityAccess } from "../visibility/resolve-visibility-access";
 import archiveProjectCtrl from "./controllers/archive-project";
 import createProjectCtrl from "./controllers/create-project";
 import deleteProjectCtrl from "./controllers/delete-project";
@@ -439,11 +440,12 @@ const project = apiRouter<BaseVariables & { workspaceId: string }>()
       workspaceId,
       c.get("userId"),
       includeArchived === "true",
+      await resolveVisibilityAccess(c),
     );
     return c.json(projects.map(toPublicProject), 200);
   })
   .openapi(createProjectRoute, async (c) => {
-    const { name, icon, slug } = c.req.valid("json");
+    const { name, icon, slug, defaultTaskVisibility } = c.req.valid("json");
     const workspaceId = c.get("workspaceId");
     const newProject = await createProjectCtrl(
       workspaceId,
@@ -451,13 +453,18 @@ const project = apiRouter<BaseVariables & { workspaceId: string }>()
       icon,
       slug,
       c.get("userId"),
+      defaultTaskVisibility,
     );
     return c.json(toPublicProject(newProject), 200);
   })
   .openapi(getProjectRoute, async (c) => {
     const { id } = c.req.valid("param");
     const workspaceId = c.get("workspaceId");
-    const projectData = await getProjectCtrl(id, workspaceId);
+    const projectData = await getProjectCtrl(
+      id,
+      workspaceId,
+      await resolveVisibilityAccess(c),
+    );
     return c.json(toPublicProject(projectData), 200);
   })
   .openapi(getProjectBackgroundRoute, async (c) => {
@@ -537,9 +544,43 @@ const project = apiRouter<BaseVariables & { workspaceId: string }>()
   })
   .openapi(updateProjectRoute, async (c) => {
     const { id } = c.req.valid("param");
-    const { name, icon, slug, description, isPublic, includeSubtasks } =
-      c.req.valid("json");
+    const {
+      name,
+      icon,
+      slug,
+      description,
+      isPublic,
+      includeSubtasks,
+      defaultTaskVisibility,
+    } = c.req.valid("json");
     const workspaceId = c.get("workspaceId");
+
+    if (defaultTaskVisibility !== undefined) {
+      const [currentProject] = await db
+        .select({
+          defaultTaskVisibility: projectTable.defaultTaskVisibility,
+        })
+        .from(projectTable)
+        .where(
+          and(
+            eq(projectTable.id, id),
+            eq(projectTable.workspaceId, workspaceId),
+          ),
+        )
+        .limit(1);
+
+      if (
+        currentProject &&
+        defaultTaskVisibility !== currentProject.defaultTaskVisibility &&
+        !(await resolveVisibilityAccess(c)).tasks
+      ) {
+        throw new HTTPException(403, {
+          message:
+            "Changing the project's default task visibility requires the task:read_internal permission",
+        });
+      }
+    }
+
     const updatedProject = await updateProjectCtrl(
       id,
       name,
@@ -550,6 +591,7 @@ const project = apiRouter<BaseVariables & { workspaceId: string }>()
       workspaceId,
       await hasWorkspacePermission(c, { project: ["share"] }),
       includeSubtasks,
+      defaultTaskVisibility,
     );
     await publishEvent("project.updated", { projectId: id });
     return c.json(toPublicProject(updatedProject), 200);

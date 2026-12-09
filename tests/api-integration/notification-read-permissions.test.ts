@@ -22,7 +22,11 @@ async function fixture(
   });
   const [task] = await db
     .insert(schema.taskTable)
-    .values({ projectId: project.id, title: "Private task" })
+    .values({
+      projectId: project.id,
+      title: "Private task",
+      visibility: "shared",
+    })
     .returning();
   const [taskNotification, workspaceNotification, personalNotification] =
     await db

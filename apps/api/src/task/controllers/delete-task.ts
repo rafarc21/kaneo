@@ -63,6 +63,9 @@ async function deleteTask(taskId: string, currentUserId: string) {
     workspaceId,
     userId: currentUserId,
     title: task.title,
+    // Captured before the row was deleted above — `outboundAllowed` can no
+    // longer look this up by id once the task is gone.
+    visibility: task.visibility,
   });
 
   for (const relation of relations) {

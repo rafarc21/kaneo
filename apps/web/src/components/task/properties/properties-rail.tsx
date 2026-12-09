@@ -1,6 +1,7 @@
-import { Calendar, CalendarDays } from "lucide-react";
+import { Calendar, CalendarDays, EyeOffIcon } from "lucide-react";
 import { useTranslation } from "react-i18next";
 import icons from "@/constants/project-icons";
+import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { getColumnIcon } from "@/lib/column";
 import { cn } from "@/lib/cn";
 import { formatDateShort } from "@/lib/format";
@@ -20,6 +21,7 @@ import { dueDateTextClass } from "./due-date-text-class";
 import { LabelsValue } from "./labels-value";
 import { PropertyRow } from "./property-row";
 import { PropertyValue } from "./property-value";
+import { TaskVisibilityPopover } from "./task-visibility-popover";
 import { useTaskProperties } from "./use-task-properties";
 
 type PropertiesRailProps = {
@@ -38,6 +40,9 @@ export function PropertiesRail({
   const { t } = useTranslation();
   const { task, project, labels, status, assignee, dueStatus, canMoveTask } =
     useTaskProperties(taskId, projectId, workspaceId);
+  const { canReadInternalTasks, isCheckingPermissions } =
+    useWorkspacePermission();
+  const showVisibility = !isCheckingPermissions && canReadInternalTasks();
 
   if (!task) return null;
 
@@ -153,6 +158,21 @@ export function PropertiesRail({
             </TaskDueDatePopover>
           </div>
         </PropertyRow>
+
+        {showVisibility && (
+          <PropertyRow label={t("tasks:visibility.label")}>
+            <TaskVisibilityPopover task={task}>
+              <PropertyValue data-task-action="visibility">
+                {task.visibility === "internal" && (
+                  <EyeOffIcon className="text-muted-foreground" />
+                )}
+                <span className="truncate">
+                  {t(`tasks:visibility.${task.visibility ?? "shared"}`)}
+                </span>
+              </PropertyValue>
+            </TaskVisibilityPopover>
+          </PropertyRow>
+        )}
 
         <PropertyRow label={t("tasks:properties.project")}>
           {canMoveTask ? (

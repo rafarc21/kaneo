@@ -108,6 +108,10 @@ it.each(
         number: 1,
         status: "to-do",
         columnId: source.columns.todo.id,
+        // This suite is about task-move sync reconciliation, not
+        // visibility; an internal task is never sync-eligible, so keep it
+        // shared like before the visibility feature existed.
+        visibility: "shared",
       })
       .returning();
     if (qualifying)
