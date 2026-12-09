@@ -265,4 +265,32 @@ describe("computeColumnTotals", () => {
   it("formats a raw number with thousands separators and max 2 decimals", () => {
     expect(formatColumnTotal(12400.456)).toBe("12,400.46");
   });
+
+  it("never sums a value row whose taskId is absent from taskIds (e.g. a task the viewer can't see)", () => {
+    const result = computeColumnTotals({
+      taskIds: ["task-1"],
+      values: [
+        {
+          taskId: "task-1",
+          fieldId: "amount",
+          value: "10",
+          fieldType: "number",
+        },
+        {
+          // Not in taskIds — e.g. an internal task the API already
+          // filtered out of the column before this ever runs. Must never
+          // contribute, regardless of what the values endpoint returns.
+          taskId: "hidden-task",
+          fieldId: "amount",
+          value: "1000",
+          fieldType: "number",
+        },
+      ],
+      totalsFieldId: "amount",
+      groupByFieldId: null,
+      groupOptions: [],
+    });
+
+    expect(result).toEqual({ kind: "single", total: 10 });
+  });
 });
