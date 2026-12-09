@@ -30,6 +30,8 @@ export const updateProjectBody = z.object({
   description: z.string(),
   isPublic: z.boolean(),
   includeSubtasks: z.boolean().optional(),
+  totalsFieldId: z.string().nullable().optional(),
+  groupByFieldId: z.string().nullable().optional(),
   defaultTaskVisibility: visibilitySchema.optional().openapi({
     description:
       "Suggested visibility for new tasks created in this project. Changing it from its current stored value requires task:read_internal.",

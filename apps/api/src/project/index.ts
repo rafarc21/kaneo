@@ -551,6 +551,8 @@ const project = apiRouter<BaseVariables & { workspaceId: string }>()
       description,
       isPublic,
       includeSubtasks,
+      totalsFieldId,
+      groupByFieldId,
       defaultTaskVisibility,
     } = c.req.valid("json");
     const workspaceId = c.get("workspaceId");
@@ -591,6 +593,8 @@ const project = apiRouter<BaseVariables & { workspaceId: string }>()
       workspaceId,
       await hasWorkspacePermission(c, { project: ["share"] }),
       includeSubtasks,
+      totalsFieldId,
+      groupByFieldId,
       defaultTaskVisibility,
     );
     await publishEvent("project.updated", { projectId: id });

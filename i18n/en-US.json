@@ -1929,7 +1929,13 @@
 			"moveTargetLabel": "Workspace",
 			"moveDialogTitle": "Move to another workspace?",
 			"moveDialogDescription": "Tasks assigned to people outside the new workspace become unassigned, and notification subscriptions for this project are cleared.",
-			"moving": "Moving..."
+			"moving": "Moving...",
+			"columnTotals": {
+				"title": "Column totals",
+				"totalsFieldLabel": "Totals field",
+				"groupByLabel": "Group by",
+				"noneOption": "None"
+			}
 		},
 		"tangledIntegration": {
 			"instructions": "Choose a spindle in Tangled, then create a signed webhook using the URL below. The Kaneo API must be publicly reachable without redirects. Pull request events are not linked automatically.",

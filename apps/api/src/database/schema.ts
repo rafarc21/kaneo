@@ -1,6 +1,7 @@
 import { createId } from "@paralleldrive/cuid2";
 import { relations, sql } from "drizzle-orm";
 import {
+  type AnyPgColumn,
   boolean,
   check,
   customType,
@@ -527,6 +528,14 @@ export const projectTable = pgTable(
     backgroundObjectKey: text("background_object_key"),
     backgroundMimeType: text("background_mime_type"),
     backgroundVersion: text("background_version"),
+    totalsFieldId: text("totals_field_id").references(
+      (): AnyPgColumn => customFieldDefinitionTable.id,
+      { onDelete: "set null" },
+    ),
+    groupByFieldId: text("group_by_field_id").references(
+      (): AnyPgColumn => customFieldDefinitionTable.id,
+      { onDelete: "set null" },
+    ),
     // Suggested visibility for new tasks created in this project; not a gate
     // itself, so a straightforward default with no existing-row concern.
     defaultTaskVisibility: text("default_task_visibility")

@@ -16,10 +16,18 @@ type ProjectWithTasksRaw = TasksApiResponse["data"];
 
 export type ProjectWithTasks = Omit<
   ProjectWithTasksRaw,
-  "archivedTasks" | "backgroundVersion" | "columns" | "plannedTasks"
+  | "archivedTasks"
+  | "backgroundVersion"
+  | "columns"
+  | "groupByFieldId"
+  | "plannedTasks"
+  | "totalsFieldId"
 > & {
   // Older cache fixtures and persisted query data predate board backgrounds.
   backgroundVersion?: string | null;
+  // Older cache fixtures and persisted query data predate column totals.
+  totalsFieldId?: string | null;
+  groupByFieldId?: string | null;
   archivedTasks: Task[];
   columns: Array<
     Omit<ProjectWithTasksRaw["columns"][number], "tasks"> & {

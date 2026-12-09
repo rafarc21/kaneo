@@ -1183,6 +1183,12 @@
 			"moveTargetLabel": "工作區",
 			"moving": "移動中...",
 			"tasksTitle": "任務",
+			"columnTotals": {
+				"groupByLabel": "Group by",
+				"noneOption": "None",
+				"title": "Column totals",
+				"totalsFieldLabel": "Totals field"
+			},
 			"defaultTaskVisibility": {
 				"description": "What new tasks in this project default to.",
 				"internal": "Internal",

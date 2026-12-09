@@ -15,6 +15,8 @@ async function updateProject({
   description,
   isPublic,
   includeSubtasks,
+  totalsFieldId,
+  groupByFieldId,
   defaultTaskVisibility,
 }: UpdateProjectRequest) {
   const response = await client.project[":id"].$put({
@@ -26,6 +28,8 @@ async function updateProject({
       description,
       isPublic,
       includeSubtasks,
+      totalsFieldId,
+      groupByFieldId,
       defaultTaskVisibility,
     },
   });

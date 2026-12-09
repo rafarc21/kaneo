@@ -493,6 +493,8 @@ async function getTasksPage(
       descriptionDeferred: project.descriptionDeferred,
       isPublic: project.isPublic,
       includeSubtasks: project.includeSubtasks,
+      totalsFieldId: project.totalsFieldId,
+      groupByFieldId: project.groupByFieldId,
       defaultTaskVisibility: project.defaultTaskVisibility,
       workspaceId: project.workspaceId,
       backgroundVersion: project.backgroundVersion,

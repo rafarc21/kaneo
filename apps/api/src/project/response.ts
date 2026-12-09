@@ -29,6 +29,14 @@ export const projectSchema = z
       description:
         "Highest task number issued in this project; the next task gets this plus one.",
     }),
+    totalsFieldId: z.string().nullable().openapi({
+      description:
+        "Custom field (type `number`) whose values are summed per board column. Null disables totals.",
+    }),
+    groupByFieldId: z.string().nullable().openapi({
+      description:
+        "Custom field (type `dropdown`) used to split each column's total into one sum per option. Null shows a single total.",
+    }),
     defaultTaskVisibility: visibilitySchema.openapi({
       description:
         "Suggested visibility for new tasks created in this project. Changing it requires task:read_internal.",

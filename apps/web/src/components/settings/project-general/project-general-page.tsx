@@ -5,6 +5,7 @@ import { AutosaveNote } from "@/components/settings/autosave-note";
 import { ProjectDangerZone } from "@/components/settings/project-general/project-danger-zone";
 import { ProjectDetailsSection } from "@/components/settings/project-general/project-details-section";
 import { ProjectTasksSection } from "@/components/settings/project-general/project-tasks-section";
+import { ProjectTotalsSection } from "@/components/settings/project-general/project-totals-section";
 import { useProjectAutosave } from "@/components/settings/project-general/use-project-autosave";
 import { SettingsPage } from "@/components/settings/settings-page";
 import { useGetTasks } from "@/hooks/queries/task/use-get-tasks";
@@ -49,6 +50,13 @@ export function ProjectGeneralPage() {
             project={project}
             isCurrentProject={isCurrentProject}
             flushPendingSave={flushPendingSave}
+          />
+        ) : null}
+        {project ? (
+          <ProjectTotalsSection
+            form={form}
+            project={project}
+            canEdit={canEdit}
           />
         ) : null}
         {canDelete ? (

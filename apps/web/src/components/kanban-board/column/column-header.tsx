@@ -1,13 +1,20 @@
 import { Archive, Plus, ArchiveIcon } from "lucide-react";
-import { useState } from "react";
+import { useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import CreateTaskModal from "@/components/shared/modals/create-task-modal";
 import { useBulkArchiveTasks } from "@/hooks/mutations/task/use-bulk-archive-tasks";
+import useGetCachedCustomFieldValues from "@/hooks/queries/custom-field/use-get-all-custom-field-values-by-project";
+import useGetCustomFieldsByProject from "@/hooks/queries/custom-field/use-get-custom-fields-by-project";
+import { useGetTasks } from "@/hooks/queries/task/use-get-tasks";
 import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { getColumnIcon } from "@/lib/column";
 import { toast } from "@/lib/toast";
 import type { ProjectWithTasks } from "@/types/project";
 import { ArchiveTasksModal } from "../../shared/modals/archive-tasks-modal";
+import {
+  computeColumnTotals,
+  formatColumnTotal,
+} from "./compute-column-totals";
 
 type ColumnHeaderProps = {
   projectId: string;
@@ -31,6 +38,44 @@ export function ColumnHeader({
 
   const [isArchiveModalOpen, setIsArchiveModalOpen] = useState(false);
   const [isTaskModalOpen, setIsTaskModalOpen] = useState(false);
+
+  // Same query cache keys as the board/settings pages already use for
+  // `projectId` — this is a cache hit, not an extra network request.
+  const { data: project } = useGetTasks(projectId);
+  const { data: customFields } = useGetCustomFieldsByProject(projectId);
+  const { getValuesForTask } = useGetCachedCustomFieldValues(projectId);
+
+  const totalsFieldId = project?.totalsFieldId ?? null;
+  const groupByFieldId = project?.groupByFieldId ?? null;
+
+  const columnTotals = useMemo(() => {
+    if (!totalsFieldId) {
+      return null;
+    }
+    const groupField = groupByFieldId
+      ? customFields?.find((field) => field.id === groupByFieldId)
+      : undefined;
+    const groupOptions = Array.isArray(groupField?.options)
+      ? groupField.options.filter(
+          (option): option is string => typeof option === "string",
+        )
+      : [];
+    const taskIds = column.tasks.map((task) => task.id);
+    const values = taskIds.flatMap((taskId) => getValuesForTask(taskId));
+    return computeColumnTotals({
+      taskIds,
+      values,
+      totalsFieldId,
+      groupByFieldId,
+      groupOptions,
+    });
+  }, [
+    column.tasks,
+    totalsFieldId,
+    groupByFieldId,
+    customFields,
+    getValuesForTask,
+  ]);
 
   const handleConfirmArchive = async () => {
     if (
@@ -65,6 +110,21 @@ export function ColumnHeader({
         <span className="text-board-id text-xs tabular-nums">
           {column.tasks.length}
         </span>
+        {columnTotals && (
+          <span
+            className="truncate text-board-id text-xs tabular-nums"
+            data-testid="column-totals-chip"
+          >
+            {columnTotals.kind === "single"
+              ? formatColumnTotal(columnTotals.total)
+              : columnTotals.groups
+                  .map(
+                    (group) =>
+                      `${group.label} ${formatColumnTotal(group.total)}`,
+                  )
+                  .join(" · ")}
+          </span>
+        )}
       </div>
 
       <div className="flex items-center">

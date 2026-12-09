@@ -931,6 +931,12 @@
 			"moveTargetLabel": "Работен простор",
 			"moving": "Се преместува...",
 			"tasksTitle": "Задачи",
+			"columnTotals": {
+				"groupByLabel": "Group by",
+				"noneOption": "None",
+				"title": "Column totals",
+				"totalsFieldLabel": "Totals field"
+			},
 			"defaultTaskVisibility": {
 				"description": "What new tasks in this project default to.",
 				"internal": "Internal",

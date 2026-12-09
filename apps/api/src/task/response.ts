@@ -162,6 +162,8 @@ export const boardSchema = z
         }),
         isPublic: z.boolean().nullable(),
         includeSubtasks: z.boolean().optional(),
+        totalsFieldId: z.string().nullable(),
+        groupByFieldId: z.string().nullable(),
         defaultTaskVisibility: visibilitySchema.optional().openapi({
           description:
             "Suggested visibility for new tasks created in this project.",

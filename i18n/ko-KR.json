@@ -923,6 +923,12 @@
 			"moveTargetLabel": "워크스페이스",
 			"moving": "이동 중...",
 			"tasksTitle": "작업",
+			"columnTotals": {
+				"groupByLabel": "Group by",
+				"noneOption": "None",
+				"title": "Column totals",
+				"totalsFieldLabel": "Totals field"
+			},
 			"defaultTaskVisibility": {
 				"description": "What new tasks in this project default to.",
 				"internal": "Internal",

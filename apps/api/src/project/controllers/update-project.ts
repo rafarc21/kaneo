@@ -1,13 +1,44 @@
 import { and, eq, sql } from "drizzle-orm";
 import { HTTPException } from "hono/http-exception";
 import db from "../../database";
-import { projectTable } from "../../database/schema";
+import {
+  customFieldDefinitionTable,
+  projectTable,
+} from "../../database/schema";
 import type { Visibility } from "../../visibility/visibility";
 import {
   findProjectKeyConflict,
   isSameProjectKey,
   projectKeyTakenMessage,
 } from "../project-key";
+
+type Transaction = Parameters<Parameters<typeof db.transaction>[0]>[0];
+
+async function assertFieldSetting(
+  tx: Transaction,
+  projectId: string,
+  fieldId: string,
+  expectedType: "number" | "dropdown",
+  settingLabel: string,
+) {
+  const [field] = await tx
+    .select()
+    .from(customFieldDefinitionTable)
+    .where(eq(customFieldDefinitionTable.id, fieldId))
+    .limit(1);
+
+  if (!field || field.projectId !== projectId) {
+    throw new HTTPException(400, {
+      message: `${settingLabel} field must belong to this project`,
+    });
+  }
+
+  if (field.type !== expectedType) {
+    throw new HTTPException(400, {
+      message: `${settingLabel} field must be a ${expectedType.toUpperCase()} custom field on this project`,
+    });
+  }
+}
 
 async function updateProject(
   id: string,
@@ -19,6 +50,8 @@ async function updateProject(
   workspaceId: string,
   canShare: boolean,
   includeSubtasks?: boolean,
+  totalsFieldId?: string | null,
+  groupByFieldId?: string | null,
   defaultTaskVisibility?: Visibility,
 ) {
   return db.transaction(async (tx) => {
@@ -59,6 +92,20 @@ async function updateProject(
       }
     }
 
+    if (totalsFieldId) {
+      await assertFieldSetting(tx, id, totalsFieldId, "number", "Totals field");
+    }
+
+    if (groupByFieldId) {
+      await assertFieldSetting(
+        tx,
+        id,
+        groupByFieldId,
+        "dropdown",
+        "Group by field",
+      );
+    }
+
     const [updatedProject] = await tx
       .update(projectTable)
       .set({
@@ -68,6 +115,8 @@ async function updateProject(
         description,
         isPublic,
         ...(includeSubtasks === undefined ? {} : { includeSubtasks }),
+        ...(totalsFieldId === undefined ? {} : { totalsFieldId }),
+        ...(groupByFieldId === undefined ? {} : { groupByFieldId }),
         ...(defaultTaskVisibility === undefined
           ? {}
           : { defaultTaskVisibility }),

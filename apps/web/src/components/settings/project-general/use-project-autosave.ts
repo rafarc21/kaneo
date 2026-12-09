@@ -45,6 +45,8 @@ export function useProjectAutosave({
       description: project?.description || "",
       icon: project?.icon || "Layout",
       includeSubtasks: project?.includeSubtasks ?? true,
+      totalsFieldId: project?.totalsFieldId ?? null,
+      groupByFieldId: project?.groupByFieldId ?? null,
       defaultTaskVisibility: project?.defaultTaskVisibility ?? "shared",
     },
   });
@@ -63,6 +65,8 @@ export function useProjectAutosave({
       description: project.description || "",
       icon: project.icon || "Layout",
       includeSubtasks: project.includeSubtasks ?? true,
+      totalsFieldId: project.totalsFieldId ?? null,
+      groupByFieldId: project.groupByFieldId ?? null,
       defaultTaskVisibility: project.defaultTaskVisibility ?? "shared",
     };
     lastSavedRef.current = normalizeProjectValues(nextValues);
@@ -93,6 +97,10 @@ export function useProjectAutosave({
       changes.includeSubtasks =
         form.getFieldState("includeSubtasks").isDirty &&
         changes.includeSubtasks;
+      changes.totalsFieldId =
+        form.getFieldState("totalsFieldId").isDirty && changes.totalsFieldId;
+      changes.groupByFieldId =
+        form.getFieldState("groupByFieldId").isDirty && changes.groupByFieldId;
       changes.defaultTaskVisibility =
         form.getFieldState("defaultTaskVisibility").isDirty &&
         changes.defaultTaskVisibility;
@@ -127,6 +135,12 @@ export function useProjectAutosave({
             ...(changes.includeSubtasks
               ? { includeSubtasks: normalizedData.includeSubtasks }
               : {}),
+            ...(changes.totalsFieldId
+              ? { totalsFieldId: normalizedData.totalsFieldId }
+              : {}),
+            ...(changes.groupByFieldId
+              ? { groupByFieldId: normalizedData.groupByFieldId }
+              : {}),
             ...(changes.defaultTaskVisibility
               ? { defaultTaskVisibility: normalizedData.defaultTaskVisibility }
               : {}),
@@ -151,6 +165,8 @@ export function useProjectAutosave({
             description: updatedProject.description ?? "",
             icon: updatedProject.icon ?? "Layout",
             includeSubtasks: updatedProject.includeSubtasks ?? true,
+            totalsFieldId: updatedProject.totalsFieldId ?? null,
+            groupByFieldId: updatedProject.groupByFieldId ?? null,
             defaultTaskVisibility:
               updatedProject.defaultTaskVisibility ?? "shared",
           });

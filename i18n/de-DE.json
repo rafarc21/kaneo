@@ -1094,6 +1094,12 @@
 			"moveTargetLabel": "Workspace",
 			"moving": "Wird verschoben...",
 			"tasksTitle": "Aufgaben",
+			"columnTotals": {
+				"groupByLabel": "Group by",
+				"noneOption": "None",
+				"title": "Column totals",
+				"totalsFieldLabel": "Totals field"
+			},
 			"defaultTaskVisibility": {
 				"description": "What new tasks in this project default to.",
 				"internal": "Internal",

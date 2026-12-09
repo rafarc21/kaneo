@@ -6,6 +6,8 @@ export type ProjectFormValues = {
   description?: string;
   icon: string;
   includeSubtasks?: boolean;
+  totalsFieldId: string | null;
+  groupByFieldId: string | null;
   defaultTaskVisibility?: Visibility;
 };
 
@@ -15,6 +17,8 @@ export type NormalizedProjectValues = {
   description: string;
   icon: string;
   includeSubtasks?: boolean;
+  totalsFieldId: string | null;
+  groupByFieldId: string | null;
   defaultTaskVisibility?: Visibility;
 };
 
@@ -32,6 +36,8 @@ export function normalizeProjectValues(
     description: (data.description ?? "").trim(),
     icon: data.icon || "Layout",
     includeSubtasks: data.includeSubtasks ?? true,
+    totalsFieldId: data.totalsFieldId ?? null,
+    groupByFieldId: data.groupByFieldId ?? null,
     defaultTaskVisibility: data.defaultTaskVisibility ?? "shared",
   };
 }
@@ -47,6 +53,10 @@ export function getProjectFieldChanges(
     icon: last?.icon !== next.icon,
     includeSubtasks:
       (last?.includeSubtasks ?? true) !== (next.includeSubtasks ?? true),
+    totalsFieldId:
+      (last?.totalsFieldId ?? null) !== (next.totalsFieldId ?? null),
+    groupByFieldId:
+      (last?.groupByFieldId ?? null) !== (next.groupByFieldId ?? null),
     defaultTaskVisibility:
       (last?.defaultTaskVisibility ?? "shared") !==
       (next.defaultTaskVisibility ?? "shared"),
