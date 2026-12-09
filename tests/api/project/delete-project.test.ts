@@ -3,6 +3,9 @@ const mocks = vi.hoisted(() => ({
   findFirst: vi.fn(),
   delete: vi.fn(),
   select: vi.fn(),
+  // getProject() runs its lastTaskNumber lookup via a top-level db.select,
+  // outside deleteProject's own transaction. Separate from tx.select above.
+  topLevelSelect: vi.fn(),
   queueStorageCleanup: vi.fn(),
   retryStorageCleanup: vi.fn(),
   publishEvent: vi.fn(),
@@ -11,6 +14,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock("../../../apps/api/src/database", () => ({
   default: {
     query: { projectTable: { findFirst: mocks.findFirst } },
+    select: mocks.topLevelSelect,
     transaction: (fn: (tx: unknown) => Promise<unknown>) =>
       fn({ select: mocks.select, delete: mocks.delete }),
   },
@@ -57,6 +61,9 @@ describe("deleteProject", () => {
       { projectId: "parent-project" },
     ]);
     mocks.retryStorageCleanup.mockResolvedValue({ degraded: false });
+    mocks.topLevelSelect.mockReturnValue({
+      from: () => ({ where: () => ({ limit: async () => [] }) }),
+    });
   });
   it("queues all attachment keys and the background before the cascade", async () => {
     seed("background", ["attachment-a", "attachment-b"]);

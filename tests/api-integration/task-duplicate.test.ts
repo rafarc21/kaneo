@@ -56,6 +56,10 @@ async function seedTask({
       priority: "high",
       number: 1,
       position: 1,
+      // These tests are about duplication permissions, not visibility; keep
+      // tasks reachable by roles without task:read_internal like before the
+      // visibility feature existed.
+      visibility: "shared",
       ...(userId ? { userId } : {}),
       ...overrides,
     })
@@ -781,5 +785,98 @@ describe("API integration: task duplication", () => {
     expect(deleteS3Object).toHaveBeenCalledWith("copied-first");
     expect(await db.query.taskTable.findMany()).toHaveLength(1);
     expect(publishEvent).not.toHaveBeenCalled();
+  });
+});
+
+// Round-4 security review (issue #12), finding 3: `duplicateTask` read the
+// source task (including its visibility) via a plain, unlocked
+// `db.query.taskTable.findFirst` call entirely outside any transaction --
+// well before the later transaction that inserts the duplicate using that
+// visibility and publishes `task.created`. A concurrent
+// `PUT /task/visibility/:id` flipping the source between that read and the
+// duplicate's commit produces a duplicate (and outbound event) with stale
+// visibility.
+//
+// Verified here with a real Postgres transaction (not a timing heuristic),
+// the same technique `task-relation-boundaries.test.ts` uses for the
+// equivalent create-task-relation fix: a concurrent holder locks the source
+// task row, flips its visibility, and only commits once released. The
+// duplicate-task request is started while that lock is held and genuinely
+// blocks until the holder releases -- proving the two transactions actually
+// serialize around that row.
+describe("task duplication re-reads source visibility under a row lock", () => {
+  it("blocks on a concurrently locked source task and then sees its committed, not stale, visibility", async () => {
+    const member = await createWorkspaceMember();
+    const { project, columns } = await createProjectFixture({
+      workspaceId: member.workspace.id,
+    });
+    // `seedTask` defaults to "shared"; the holder's flip to "internal" below
+    // is a genuine transition the duplicate transaction could read stale.
+    const task = await seedTask({
+      projectId: project.id,
+      columnId: columns.todo.id,
+    });
+
+    mockAuthenticatedSession(member.user);
+    const { app } = createApp();
+
+    let markLocked!: () => void;
+    const locked = new Promise<void>((resolve) => {
+      markLocked = resolve;
+    });
+    let releaseLock!: () => void;
+    const released = new Promise<void>((resolve) => {
+      releaseLock = resolve;
+    });
+
+    // Simulates a concurrent `PUT /task/visibility/:id` request: it locks
+    // the same source task row the duplicate transaction must read, flips
+    // its visibility, and only commits once released below.
+    const holder = db.transaction(async (tx) => {
+      await tx
+        .select({ id: schema.taskTable.id })
+        .from(schema.taskTable)
+        .where(eq(schema.taskTable.id, task.id))
+        .for("update", { of: schema.taskTable });
+      markLocked();
+      await released;
+      await tx
+        .update(schema.taskTable)
+        .set({ visibility: "internal" })
+        .where(eq(schema.taskTable.id, task.id));
+    });
+
+    await locked;
+
+    const duplicating = requestDuplicate(app, task.id);
+
+    // While the holder keeps the lock, the duplicate transaction must still
+    // be pending -- a real row-lock wait blocks indefinitely rather than
+    // timing out, so there is no window to mistune here.
+    const stillPending = Symbol("pending");
+    const raced = await Promise.race([
+      duplicating.then(() => "settled" as const),
+      new Promise((resolve) => setTimeout(() => resolve(stillPending), 300)),
+    ]);
+    expect(raced).toBe(stillPending);
+
+    releaseLock();
+    await holder;
+
+    const response = await duplicating;
+    expect(response.status).toBe(200);
+    const payload = (await response.json()) as {
+      id: string;
+      visibility: string;
+    };
+
+    // The discriminating assertion: if the duplicate transaction had cached
+    // "shared" (the value before the flip) instead of re-reading under the
+    // lock, the duplicate would come out shared instead of internal.
+    expect(payload.visibility).toBe("internal");
+    const duplicated = await db.query.taskTable.findFirst({
+      where: eq(schema.taskTable.id, payload.id),
+    });
+    expect(duplicated?.visibility).toBe("internal");
   });
 });

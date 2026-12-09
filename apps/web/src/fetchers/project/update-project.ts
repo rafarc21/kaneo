@@ -17,6 +17,7 @@ async function updateProject({
   includeSubtasks,
   totalsFieldId,
   groupByFieldId,
+  defaultTaskVisibility,
 }: UpdateProjectRequest) {
   const response = await client.project[":id"].$put({
     param: { id },
@@ -29,6 +30,7 @@ async function updateProject({
       includeSubtasks,
       totalsFieldId,
       groupByFieldId,
+      defaultTaskVisibility,
     },
   });
 

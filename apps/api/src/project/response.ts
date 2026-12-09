@@ -1,6 +1,7 @@
 import { HTTPException } from "hono/http-exception";
 import { nullableResponseTimestamp, responseTimestamp, z } from "../openapi";
 import { boardColumnSchema, boardTaskSchema } from "../task/response";
+import { visibilitySchema } from "../visibility/visibility";
 
 export const projectSchema = z
   .object({
@@ -35,6 +36,10 @@ export const projectSchema = z
     groupByFieldId: z.string().nullable().openapi({
       description:
         "Custom field (type `dropdown`) used to split each column's total into one sum per option. Null shows a single total.",
+    }),
+    defaultTaskVisibility: visibilitySchema.openapi({
+      description:
+        "Suggested visibility for new tasks created in this project. Changing it requires task:read_internal.",
     }),
   })
   .openapi("Project");

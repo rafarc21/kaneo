@@ -26,6 +26,13 @@ vi.mock("../../../apps/api/src/project-access/assert-project-access", () => ({
   },
 }));
 
+// None of these tests exercise internal task/comment asset hiding, so keep
+// read_internal granted like before that feature existed -- otherwise this
+// hits the real database, which isn't available here.
+vi.mock("../../../apps/api/src/visibility/user-visibility-access", () => ({
+  userVisibilityAccess: async () => ({ tasks: true, comments: true }),
+}));
+
 vi.mock("../../../apps/api/src/utils/authenticate-api-request", () => ({
   // Mirrors the real helper: every unauthenticated path throws, so it never
   // returns a falsy userId.

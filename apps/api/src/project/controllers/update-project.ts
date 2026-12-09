@@ -5,6 +5,7 @@ import {
   customFieldDefinitionTable,
   projectTable,
 } from "../../database/schema";
+import type { Visibility } from "../../visibility/visibility";
 import {
   findProjectKeyConflict,
   isSameProjectKey,
@@ -51,6 +52,7 @@ async function updateProject(
   includeSubtasks?: boolean,
   totalsFieldId?: string | null,
   groupByFieldId?: string | null,
+  defaultTaskVisibility?: Visibility,
 ) {
   return db.transaction(async (tx) => {
     await tx.execute(
@@ -115,6 +117,9 @@ async function updateProject(
         ...(includeSubtasks === undefined ? {} : { includeSubtasks }),
         ...(totalsFieldId === undefined ? {} : { totalsFieldId }),
         ...(groupByFieldId === undefined ? {} : { groupByFieldId }),
+        ...(defaultTaskVisibility === undefined
+          ? {}
+          : { defaultTaskVisibility }),
       })
       .where(eq(projectTable.id, id))
       .returning();

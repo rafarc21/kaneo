@@ -3,6 +3,8 @@ import { and, eq } from "drizzle-orm";
 import db from "../database";
 import { integrationTable } from "../database/schema";
 import { subscribeToEvent } from "../events";
+import { outboundAllowed } from "../visibility/outbound-allowed";
+import type { Visibility } from "../visibility/visibility";
 import type {
   IntegrationPlugin,
   PluginContext,
@@ -46,6 +48,7 @@ export function initializeEventSubscriptions(): void {
     number: number;
     projectId: string;
   }>("task.created", async (data) => {
+    if (!(await outboundAllowed({ taskId: data.taskId }))) return;
     await broadcastTaskCreated({
       taskId: data.taskId,
       projectId: data.projectId,
@@ -67,6 +70,7 @@ export function initializeEventSubscriptions(): void {
     title: string;
     projectId: string;
   }>("task.status_changed", async (data) => {
+    if (!(await outboundAllowed({ taskId: data.taskId }))) return;
     await broadcastTaskStatusChanged({
       sourceIntegrationId: data.sourceIntegrationId,
       taskId: data.taskId,
@@ -86,6 +90,7 @@ export function initializeEventSubscriptions(): void {
     title: string;
     projectId: string;
   }>("task.priority_changed", async (data) => {
+    if (!(await outboundAllowed({ taskId: data.taskId }))) return;
     await broadcastTaskPriorityChanged({
       taskId: data.taskId,
       projectId: data.projectId,
@@ -99,6 +104,7 @@ export function initializeEventSubscriptions(): void {
   subscribeToEvent<TaskTitleChangedEvent>(
     "task.title_changed",
     async (data) => {
+      if (!(await outboundAllowed({ taskId: data.taskId }))) return;
       await broadcastTaskTitleChanged({
         sourceIntegrationId: data.sourceIntegrationId,
         taskId: data.taskId,
@@ -113,6 +119,7 @@ export function initializeEventSubscriptions(): void {
   subscribeToEvent<TaskDescriptionChangedEvent>(
     "task.description_changed",
     async (data) => {
+      if (!(await outboundAllowed({ taskId: data.taskId }))) return;
       await broadcastTaskDescriptionChanged({
         sourceIntegrationId: data.sourceIntegrationId,
         taskId: data.taskId,
@@ -129,7 +136,15 @@ export function initializeEventSubscriptions(): void {
     userId: string;
     comment: string;
     projectId: string;
+    visibility?: Visibility | null;
   }>("comment.created", async (data) => {
+    if (
+      !(await outboundAllowed({
+        taskId: data.taskId,
+        commentVisibility: data.visibility,
+      }))
+    )
+      return;
     await broadcastTaskCommentCreated({
       taskId: data.taskId,
       projectId: data.projectId,
@@ -143,7 +158,15 @@ export function initializeEventSubscriptions(): void {
     userId: string | null;
     title: string;
     projectId: string;
+    visibility?: Visibility | null;
   }>("task.deleted", async (data) => {
+    if (
+      !(await outboundAllowed({
+        taskId: data.taskId,
+        visibility: data.visibility,
+      }))
+    )
+      return;
     await broadcastTaskDeleted({
       taskId: data.taskId,
       projectId: data.projectId,
@@ -162,6 +185,7 @@ export function initializeEventSubscriptions(): void {
     oldStatus: string;
     newStatus: string;
   }>("task.moved", async (data) => {
+    if (!(await outboundAllowed({ taskId: data.taskId }))) return;
     await broadcastTaskMoved({
       taskId: data.taskId,
       projectId: data.toProjectId,
@@ -183,6 +207,7 @@ export function initializeEventSubscriptions(): void {
     title: string;
     projectId: string;
   }>("task.due_date_changed", async (data) => {
+    if (!(await outboundAllowed({ taskId: data.taskId }))) return;
     await broadcastTaskDueDateChanged({
       taskId: data.taskId,
       projectId: data.projectId,
@@ -202,6 +227,7 @@ export function initializeEventSubscriptions(): void {
     title: string;
     projectId: string;
   }>("task.assignee_changed", async (data) => {
+    if (!(await outboundAllowed({ taskId: data.taskId }))) return;
     await broadcastTaskAssigneeChanged({
       taskId: data.taskId,
       projectId: data.projectId,
@@ -219,6 +245,7 @@ export function initializeEventSubscriptions(): void {
     title: string;
     projectId: string;
   }>("task.unassigned", async (data) => {
+    if (!(await outboundAllowed({ taskId: data.taskId }))) return;
     await broadcastTaskUnassigned({
       taskId: data.taskId,
       projectId: data.projectId,

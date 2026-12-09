@@ -654,6 +654,9 @@ async function importComments(
       taskId,
       type: "comment",
       content: comment.body,
+      // Imported comments default internal until a staff member reviews
+      // and flips them, per the plan's global constraints.
+      visibility: "internal" as const,
       externalUserName: comment.author?.login ?? "Unknown",
       externalUserAvatar: comment.author?.avatarUrl ?? null,
       externalSource: "github",

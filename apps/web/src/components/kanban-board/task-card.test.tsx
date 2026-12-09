@@ -65,10 +65,26 @@ const cardFields = vi.hoisted((): CardField[] => []);
 vi.mock("@/components/custom-fields/use-task-card-fields", () => ({
   useTaskCardFields: () => cardFields,
 }));
+const permissionState = vi.hoisted(() => ({
+  canReadInternalTasks: false,
+  isCheckingPermissions: false,
+}));
 vi.mock("@/hooks/use-workspace-permission", () => ({
-  // Only the priority picker is editable, so it's the one chip under test.
+  // Only the priority picker is editable, so it's the one chip under test,
+  // plus the internal-visibility badge controlled by permissionState above.
   useWorkspacePermission: () =>
-    new Proxy({}, { get: (_, key) => () => key === "canUpdateTasks" }),
+    new Proxy(
+      {
+        canReadInternalTasks: () => permissionState.canReadInternalTasks,
+        isCheckingPermissions: permissionState.isCheckingPermissions,
+      },
+      {
+        get: (target, key) =>
+          key in target
+            ? target[key as keyof typeof target]
+            : () => key === "canUpdateTasks",
+      },
+    ),
 }));
 vi.mock("@/hooks/mutations/task/use-update-task-status-priority", () => ({
   useUpdateTaskPriority: () => ({ mutateAsync: vi.fn() }),
@@ -81,6 +97,8 @@ afterEach(() => {
   cleanup();
   onDragStart.mockClear();
   cardFields.length = 0;
+  permissionState.canReadInternalTasks = false;
+  permissionState.isCheckingPermissions = false;
 });
 
 const queryClient = new QueryClient();
@@ -198,4 +216,39 @@ it("keeps details in the rendered open column despite a final column sharing its
   view.rerender(<TaskCard task={task} isFinalColumn />);
   expect(screen.queryByText("Regression label")).not.toBeInTheDocument();
   expect(screen.getByText("Open work")).toBeVisible();
+});
+
+it("shows the internal badge only for internal tasks, with readInternalTasks", () => {
+  permissionState.canReadInternalTasks = true;
+  const view = render(
+    <TaskCard
+      task={{ ...task, visibility: "internal" }}
+      isFinalColumn={false}
+    />,
+    { wrapper },
+  );
+  expect(
+    screen.getByLabelText("tasks:visibility.internalBadge"),
+  ).toBeInTheDocument();
+
+  view.rerender(
+    <TaskCard task={{ ...task, visibility: "shared" }} isFinalColumn={false} />,
+  );
+  expect(
+    screen.queryByLabelText("tasks:visibility.internalBadge"),
+  ).not.toBeInTheDocument();
+});
+
+it("hides the internal badge without readInternalTasks", () => {
+  permissionState.canReadInternalTasks = false;
+  render(
+    <TaskCard
+      task={{ ...task, visibility: "internal" }}
+      isFinalColumn={false}
+    />,
+    { wrapper },
+  );
+  expect(
+    screen.queryByLabelText("tasks:visibility.internalBadge"),
+  ).not.toBeInTheDocument();
 });

@@ -379,6 +379,9 @@ async function importNotesForTask(
         taskId,
         type: "comment",
         content: note.body,
+        // Imported comments default internal until a staff member reviews
+        // and flips them, per the plan's global constraints.
+        visibility: "internal",
         externalUserName: username || "Unknown",
         externalUserAvatar: note.author?.avatar_url ?? null,
         externalSource: "gitlab",

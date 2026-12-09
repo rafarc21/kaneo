@@ -21,7 +21,11 @@ vi.mock("../../../apps/api/src/database", () => ({
         where: () =>
           fields.userId
             ? Promise.resolve([{ userId: "observer" }])
-            : { limit: async () => [{ workspaceId: "workspace" }] },
+            : // The reorder subscriber's own internal-task-id lookup selects
+              // only `id`; none of this test's tasks are internal.
+              fields.id
+              ? Promise.resolve([])
+              : { limit: async () => [{ workspaceId: "workspace" }] },
       }),
     }),
   },

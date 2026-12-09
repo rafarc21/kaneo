@@ -149,6 +149,10 @@ async function createCustomColumnFixture(
       status: startColumn.slug,
       columnId: startColumn.id,
       position: 0,
+      // This suite is about workflow-rule column movement, not visibility;
+      // an internal task is never sync-eligible, so keep it shared like
+      // before the visibility feature existed.
+      visibility: "shared",
     })
     .returning();
 

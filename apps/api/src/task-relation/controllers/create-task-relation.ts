@@ -8,6 +8,8 @@ import {
 } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { assertProjectAccess } from "../../project-access/assert-project-access";
+import { lockTaskRow } from "../../task/controllers/with-locked-task";
+import { listSubtaskDescendantIds } from "../../task/list-subtask-descendant-ids";
 
 async function createTaskRelation({
   sourceTaskId,
@@ -45,25 +47,30 @@ async function createTaskRelation({
       )
       .orderBy(projectTable.id)
       .for("share");
-    const [sourceTask] = await tx
-      .select({
-        id: taskTable.id,
-        projectId: taskTable.projectId,
-        workspaceId: projectTable.workspaceId,
-      })
-      .from(taskTable)
-      .innerJoin(projectTable, eq(taskTable.projectId, projectTable.id))
-      .where(
-        and(
-          eq(taskTable.id, sourceTaskId),
-          eq(projectTable.workspaceId, workspaceId),
-        ),
-      )
-      .limit(1);
+    // Locked (not a plain read), through the same `lockTaskRow` helper
+    // `withLockedTask` uses, because this transaction's subtask-inheritance
+    // check below acts on `sourceTask.visibility`. Without the lock, a
+    // concurrent `PUT /task/visibility/:id` on this same source task could
+    // commit a flip in between this read and this transaction's commit, and
+    // this transaction would still act on the stale pre-flip value it
+    // already read.
+    const lockedSource = await lockTaskRow(tx, sourceTaskId);
 
-    if (!sourceTask) {
-      throw new HTTPException(404, { message: "Source task not found" });
+    if (!lockedSource || lockedSource.workspaceId !== workspaceId) {
+      // Identical to the target-missing message below -- the middleware
+      // ahead of this controller already unifies the hidden-vs-missing
+      // text for source and target; this is unreachable except through a
+      // TOCTOU race, but must not reintroduce a distinct message if it is.
+      throw new HTTPException(404, {
+        message: "Source or target task not found",
+      });
     }
+    const sourceTask = {
+      id: lockedSource.before.id,
+      projectId: lockedSource.before.projectId,
+      workspaceId: lockedSource.workspaceId,
+      visibility: lockedSource.before.visibility,
+    };
 
     const [targetTask] = await tx
       .select({
@@ -82,7 +89,12 @@ async function createTaskRelation({
       .limit(1);
 
     if (!targetTask) {
-      throw new HTTPException(404, { message: "Target task not found" });
+      // A genuinely nonexistent target must read identically to a hidden
+      // one (round-4 security review, issue #12, finding 3) -- otherwise
+      // the two cases are distinguishable by error text alone.
+      throw new HTTPException(404, {
+        message: "Source or target task not found",
+      });
     }
 
     await assertProjectAccess(userId, targetTask.projectId);
@@ -126,6 +138,20 @@ async function createTaskRelation({
       throw new HTTPException(500, {
         message: "Failed to create task relation",
       });
+    }
+
+    // A subtask linked under an internal parent inherits internal
+    // immediately, along with any descendants it already had -- a hidden
+    // parent can't have a visible child anywhere in its tree.
+    if (relationType === "subtask" && sourceTask.visibility === "internal") {
+      const existingDescendantIds = await listSubtaskDescendantIds(
+        tx,
+        targetTaskId,
+      );
+      await tx
+        .update(taskTable)
+        .set({ visibility: "internal" })
+        .where(inArray(taskTable.id, [targetTaskId, ...existingDescendantIds]));
     }
 
     return { relation, sourceTask };

@@ -22,6 +22,12 @@ vi.mock("@/hooks/mutations/comment/use-update-comment", () => ({
   }),
 }));
 
+vi.mock("@/hooks/use-workspace-permission", () => ({
+  useWorkspacePermission: () => ({
+    canReadInternalComments: () => false,
+  }),
+}));
+
 vi.mock("react-i18next", () => ({
   useTranslation: () => ({
     t: (key: string, values?: Record<string, string>) =>
@@ -96,7 +102,11 @@ vi.mock("@/components/ui/tooltip", async () => {
   };
 });
 
-function renderCommentCard(externalSource?: string, importedBy?: string) {
+function renderCommentCard(
+  externalSource?: string,
+  importedBy?: string,
+  visibility?: "shared" | "internal",
+) {
   const queryClient = new QueryClient({
     defaultOptions: {
       queries: { retry: false },
@@ -109,6 +119,7 @@ function renderCommentCard(externalSource?: string, importedBy?: string) {
       <CommentCard
         externalSource={externalSource}
         importedBy={importedBy}
+        visibility={visibility}
         commentId="comment-1"
         taskId="task-1"
         content="Test comment"
@@ -158,5 +169,19 @@ describe("CommentCard", () => {
 
     fireEvent.focus(trigger);
     expect(await screen.findByText("Apr 5, 2026, 11:38 AM")).toBeVisible();
+  });
+
+  it("shows the internal marker only for internal comments", () => {
+    renderCommentCard(undefined, undefined, "internal");
+    expect(
+      screen.getByLabelText("activity:comment.visibility.internalMarker"),
+    ).toBeInTheDocument();
+
+    cleanup();
+
+    renderCommentCard(undefined, undefined, "shared");
+    expect(
+      screen.queryByLabelText("activity:comment.visibility.internalMarker"),
+    ).not.toBeInTheDocument();
   });
 });

@@ -62,9 +62,16 @@ export async function canSyncTask(
       !sameConfig(integration.config, expectedConfig))
   )
     return false;
+  // An external repository has no concept of "internal" — never treat a
+  // hidden task as eligible, same as a task excluded by the label rule.
+  const task = await database.query.taskTable.findFirst({
+    where: eq(taskTable.id, taskId),
+    columns: { visibility: true },
+  });
   const rules = readSyncRules(integration.config);
   const matches =
     !!rules &&
+    task?.visibility !== "internal" &&
     (await taskMatchesRule(
       taskId,
       integration.projectId,

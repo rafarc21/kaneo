@@ -4,6 +4,7 @@ import CommentInput from "@/components/activity/comment-input";
 import useAuth from "@/components/providers/auth-provider/hooks/use-auth";
 import { Timeline } from "@/components/ui/timeline";
 import useGetActivitiesByTaskId from "@/hooks/queries/activity/use-get-activities-by-task-id";
+import { useWorkspacePermission } from "@/hooks/use-workspace-permission";
 import { cn } from "@/lib/cn";
 
 type TaskActivityProps = {
@@ -20,6 +21,7 @@ export function TaskActivity({
   const { t } = useTranslation();
   const { user } = useAuth();
   const { data: newestFirst = [] } = useGetActivitiesByTaskId(taskId);
+  const { canCreateComments, canUpdateTasks } = useWorkspacePermission();
   const activities = [...newestFirst].reverse();
 
   return (
@@ -43,7 +45,7 @@ export function TaskActivity({
         </p>
       )}
 
-      {user?.id && (
+      {user?.id && (canCreateComments() || canUpdateTasks()) && (
         <div className="pt-2">
           <CommentInput taskId={taskId} projectId={projectId} />
         </div>

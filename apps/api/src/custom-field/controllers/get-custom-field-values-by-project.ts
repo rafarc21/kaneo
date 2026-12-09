@@ -1,12 +1,22 @@
-import { eq } from "drizzle-orm";
+import { and, eq } from "drizzle-orm";
 import db from "../../database";
 import {
   customFieldDefinitionTable,
   customFieldValueTable,
   taskTable,
 } from "../../database/schema";
+import {
+  SHARED_ONLY,
+  type VisibilityAccess,
+} from "../../visibility/visibility-access";
+import { visibleTaskCondition } from "../../visibility/visible-task-condition";
 
-async function getCustomFieldValuesByProject(projectId: string) {
+async function getCustomFieldValuesByProject(
+  projectId: string,
+  // Fail closed: a caller that forgets to resolve the request's visibility
+  // access never sees custom field values belonging to an internal task.
+  access: VisibilityAccess = SHARED_ONLY,
+) {
   return db
     .select({
       id: customFieldValueTable.id,
@@ -24,7 +34,9 @@ async function getCustomFieldValuesByProject(projectId: string) {
       customFieldDefinitionTable,
       eq(customFieldValueTable.fieldId, customFieldDefinitionTable.id),
     )
-    .where(eq(taskTable.projectId, projectId));
+    .where(
+      and(eq(taskTable.projectId, projectId), visibleTaskCondition(access)),
+    );
 }
 
 export default getCustomFieldValuesByProject;

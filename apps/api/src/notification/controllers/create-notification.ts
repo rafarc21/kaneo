@@ -4,7 +4,9 @@ import { notificationTable } from "../../database/schema";
 import { publishEvent } from "../../events";
 import { deliverNotification } from "../../notification-preferences/delivery";
 
+import type { PermissionMap } from "../../utils/role-permissions";
 import { safeOutboundError } from "../../utils/outbound-request";
+import { COMMENT_READ_INTERNAL } from "../../visibility/read-internal-permissions";
 import { canReceiveResourceNotification } from "../resource-access";
 
 export async function persistNotification(
@@ -16,6 +18,7 @@ export async function persistNotification(
     eventData,
     resourceId,
     resourceType,
+    extraRequired,
   }: {
     userId: string;
     title?: string | null;
@@ -24,6 +27,11 @@ export async function persistNotification(
     eventData?: Record<string, unknown> | null;
     resourceId?: string;
     resourceType?: string;
+    // Extra grant to require on top of the base read permission, e.g. for
+    // time entries (never client-visible regardless of the task's own
+    // visibility). Comment-kind notifications don't need this: their
+    // required grant is derived below from `eventData.commentVisibility`.
+    extraRequired?: PermissionMap;
   },
   database: Pick<typeof db, "query" | "insert" | "select"> = db,
 ) {
@@ -33,6 +41,9 @@ export async function persistNotification(
       resourceId,
       resourceType,
       database,
+      eventData?.commentVisibility === "internal"
+        ? { ...COMMENT_READ_INTERNAL, ...extraRequired }
+        : extraRequired,
     ))
   ) {
     return null;

@@ -43,7 +43,14 @@ const useLocation = vi.fn();
 const deleteTask = vi.fn(async () => {});
 const updateTask = vi.fn(async (input: Record<string, unknown>) => input);
 let workspaceId = "workspace-1";
-let projects: { id: string; name: string; slug: string }[] | undefined;
+let projects:
+  | {
+      id: string;
+      name: string;
+      slug: string;
+      defaultTaskVisibility?: string;
+    }[]
+  | undefined;
 let columnsError = false;
 let columnsFetching = false;
 const refetchColumns = vi.fn();
@@ -64,7 +71,12 @@ beforeEach(() => {
   workspaceId = "workspace-1";
   projects = [
     { id: "project-1", name: "Alpha", slug: "alp" },
-    { id: "project-2", name: "Beta", slug: "bet" },
+    {
+      id: "project-2",
+      name: "Beta",
+      slug: "bet",
+      defaultTaskVisibility: "internal",
+    },
   ];
   customFieldDefs = undefined;
   projectMembers = undefined;
@@ -91,6 +103,7 @@ afterEach(() => {
   cleanup();
   document.body.innerHTML = "";
   vi.clearAllMocks();
+  permissionState.canReadInternalTasks = true;
 });
 
 vi.mock("@tanstack/react-router", () => ({
@@ -157,10 +170,13 @@ vi.mock("@/hooks/queries/workspace-users/use-get-project-members", () => ({
   default: () => ({ data: projectMembers }),
 }));
 
+const permissionState = vi.hoisted(() => ({ canReadInternalTasks: true }));
 vi.mock("@/hooks/use-workspace-permission", () => ({
   useWorkspacePermission: () => ({
     canCreateTasks: () => true,
     canCreateLabels: () => true,
+    canReadInternalTasks: () => permissionState.canReadInternalTasks,
+    isCheckingPermissions: false,
   }),
 }));
 
@@ -625,6 +641,47 @@ describe("CreateTaskModal", () => {
     expect(
       screen.queryByText("common:modals.createTask.selectProject"),
     ).toBeNull();
+  });
+});
+
+describe("CreateTaskModal visibility", () => {
+  it("sends the project's default visibility without touching the chip", async () => {
+    render(<CreateTaskModal open onClose={vi.fn()} />, {
+      wrapper: createWrapper(),
+    });
+    await chooseBeta();
+    enterTitle();
+    submit();
+    await vi.waitFor(() =>
+      expect(createTask).toHaveBeenCalledWith(
+        expect.objectContaining({ visibility: "internal" }),
+      ),
+    );
+  });
+
+  it("flips the visibility chip before submitting", async () => {
+    render(<CreateTaskModal open onClose={vi.fn()} />, {
+      wrapper: createWrapper(),
+    });
+    await chooseBeta();
+    enterTitle();
+    fireEvent.click(screen.getByText("tasks:visibility.internal"));
+    submit();
+    await vi.waitFor(() =>
+      expect(createTask).toHaveBeenCalledWith(
+        expect.objectContaining({ visibility: "shared" }),
+      ),
+    );
+  });
+
+  it("hides the visibility chip without readInternalTasks", async () => {
+    permissionState.canReadInternalTasks = false;
+    render(<CreateTaskModal open onClose={vi.fn()} />, {
+      wrapper: createWrapper(),
+    });
+    await chooseBeta();
+    expect(screen.queryByText("tasks:visibility.internal")).toBeNull();
+    expect(screen.queryByText("tasks:visibility.shared")).toBeNull();
   });
 });
 

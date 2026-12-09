@@ -1,5 +1,10 @@
 import type { TaskRecurrence } from "./recurrence";
 
+// Mirrors `VISIBILITIES` in the API (`apps/api/src/visibility/visibility.ts`):
+// "shared" is visible to everyone with task read access, "internal" is
+// hidden from roles without task:read_internal.
+export type Visibility = "shared" | "internal";
+
 type TaskLabel = {
   id: string;
   name: string;
@@ -47,6 +52,7 @@ type Task = {
   labels?: TaskLabel[];
   externalLinks?: TaskExternalLink[];
   customFieldValues?: TaskCustomFieldValue[];
+  visibility?: Visibility;
 };
 
 export default Task;

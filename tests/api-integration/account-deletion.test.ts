@@ -317,6 +317,9 @@ describe("API integration: account deletion", () => {
         userId: guest.id,
         type: "comment",
         content: "Worth keeping",
+        // This test is about data retention across account deletion, not
+        // visibility; comments require an explicit value.
+        visibility: "shared",
       })
       .returning();
 

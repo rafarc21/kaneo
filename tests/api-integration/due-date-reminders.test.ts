@@ -69,10 +69,15 @@ async function seedTask(
     status,
     column = scene.columns.todo,
     dueDate = dueDateInsideReminderWindow(),
+    // The task table's own column default is "internal"; these schedulers
+    // are tested for ordinary reminder behavior, not visibility, so default
+    // to "shared" here and let the visibility-specific test below override it.
+    visibility = "shared",
   }: {
     status: string;
     column?: Scene["columns"]["todo"];
     dueDate?: Date;
+    visibility?: "shared" | "internal";
   },
 ) {
   const number = nextTaskNumber++;
@@ -87,6 +92,7 @@ async function seedTask(
       number,
       status,
       dueDate,
+      visibility,
     })
     .returning();
 
@@ -255,5 +261,33 @@ describe("project webhook due date reminders", () => {
     await checkProjectWebhookReminders();
 
     expect(remindedTaskIds()).toEqual([]);
+  });
+
+  // An internal task's title and due date would otherwise leave the process
+  // through this webhook, permanently, with no `outboundAllowed` gate on the
+  // path -- unlike every other outbound send, which goes through
+  // `plugins/registry.ts`'s `subscribeToEvent` handlers where that gate is
+  // wired in.
+  it("skips the internal task's reminder but sends the shared task's", async () => {
+    const scene = await seedScene();
+    const integration = await seedWebhookIntegration(scene.project.id);
+    const shared = await seedTask(scene, {
+      status: "to-do",
+      visibility: "shared",
+    });
+    const internal = await seedTask(scene, {
+      status: "to-do",
+      visibility: "internal",
+    });
+
+    await checkProjectWebhookReminders();
+
+    expect(remindedTaskIds()).toEqual([shared.id]);
+    expect(await remindersSentFor(internal.id)).toHaveLength(0);
+    expect(await remindersSentFor(shared.id)).toEqual([
+      expect.objectContaining({
+        reminderType: `generic_webhook:${integration.id}`,
+      }),
+    ]);
   });
 });

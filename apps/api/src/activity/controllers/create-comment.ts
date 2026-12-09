@@ -10,18 +10,21 @@ import {
 import { publishEvent } from "../../events";
 import createNotification from "../../notification/controllers/create-notification";
 import { findInaccessibleProjectIds } from "../../project-access/find-inaccessible-project-ids";
+import { linkCommentAssets } from "../../storage/link-comment-assets";
 import { parseMentionIds } from "../../utils/parse-mentions";
+import type { Visibility } from "../../visibility/visibility";
 
 async function createComment(
   taskId: string,
   userId: string,
   content: string,
-  options?: {
+  options: {
     external?: { userName: string; source: string };
     workspaceId?: string;
+    visibility: Visibility;
   },
 ) {
-  const { external, workspaceId } = options ?? {};
+  const { external, workspaceId, visibility } = options;
   const { task, activity } = await db.transaction(async (tx) => {
     // Lock the project first, as project and task moves do. The comment and
     // its event must use the same scope even when a move is waiting.
@@ -55,6 +58,7 @@ async function createComment(
         type: "comment",
         userId,
         content,
+        visibility,
         ...(external
           ? {
               externalUserName: external.userName,
@@ -67,6 +71,12 @@ async function createComment(
       throw new HTTPException(500, { message: "Failed to create activity" });
     }
     return { task, activity };
+  });
+
+  await linkCommentAssets(content, {
+    taskId,
+    userId,
+    activityId: activity.id,
   });
 
   const [user] = await db
@@ -92,6 +102,8 @@ async function createComment(
         mentionerName: user?.name ?? null,
         projectId: task.projectId,
         workspaceId: task.workspaceId,
+        commentId: activity.id,
+        commentVisibility: visibility,
       },
       resourceId: taskId,
       resourceType: "task",
@@ -112,6 +124,8 @@ async function createComment(
         commentPreview: content.slice(0, 160),
         projectId: task.projectId,
         workspaceId: task.workspaceId,
+        commentId: activity.id,
+        commentVisibility: visibility,
       },
       resourceId: taskId,
       resourceType: "task",

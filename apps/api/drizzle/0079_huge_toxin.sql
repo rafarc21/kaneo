@@ -1,4 +1,0 @@
-ALTER TABLE "project" ADD COLUMN "totals_field_id" text;--> statement-breakpoint
-ALTER TABLE "project" ADD COLUMN "group_by_field_id" text;--> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_totals_field_id_custom_field_definition_id_fk" FOREIGN KEY ("totals_field_id") REFERENCES "public"."custom_field_definition"("id") ON DELETE set null ON UPDATE no action;--> statement-breakpoint
-ALTER TABLE "project" ADD CONSTRAINT "project_group_by_field_id_custom_field_definition_id_fk" FOREIGN KEY ("group_by_field_id") REFERENCES "public"."custom_field_definition"("id") ON DELETE set null ON UPDATE no action;

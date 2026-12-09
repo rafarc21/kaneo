@@ -1340,6 +1340,7 @@
 			"resources": {
 				"project": "Projects",
 				"task": "Tasks",
+				"comment": "Comments",
 				"label": "Labels",
 				"workspace": "Workspace",
 				"organization": "Workspace administration",
@@ -1391,6 +1392,20 @@
 					"assign": {
 						"label": "Assign",
 						"description": "Can assign tasks to members"
+					},
+					"read_internal": {
+						"label": "View internal tasks",
+						"description": "View tasks marked internal, hidden from roles without this permission."
+					}
+				},
+				"comment": {
+					"create": {
+						"label": "Create comments",
+						"description": "Add comments to tasks."
+					},
+					"read_internal": {
+						"label": "View internal comments",
+						"description": "View comments marked internal, hidden from roles without this permission."
 					}
 				},
 				"label": {
@@ -1859,6 +1874,12 @@
 			"title": "General",
 			"subtitle": "The name, key, and look of {{name}}.",
 			"projectInfoTitle": "Project",
+			"defaultTaskVisibility": {
+				"label": "New task visibility",
+				"description": "What new tasks in this project default to.",
+				"shared": "Shared",
+				"internal": "Internal"
+			},
 			"iconLabel": "Icon",
 			"iconHint": "Shown in the sidebar and project lists.",
 			"pickIconTitle": "Pick icon",
@@ -3326,7 +3347,13 @@
 				}
 			},
 			"importedFrom": "Imported from {{source}}",
-			"importedBy": "Imported by {{name}}"
+			"importedBy": "Imported by {{name}}",
+			"visibility": {
+				"internal": "Internal",
+				"shared": "Shared",
+				"toggle": "Change comment visibility",
+				"internalMarker": "Internal comment"
+			}
 		}
 	},
 	"tasks": {
@@ -3768,6 +3795,14 @@
 			"yearly_one": "Every year",
 			"yearly_other": "Every {{count}} years",
 			"onDays": "{{rule}} on {{days}}"
+		},
+		"visibility": {
+			"label": "Visibility",
+			"shared": "Shared",
+			"internal": "Internal",
+			"internalBadge": "Internal task",
+			"toggleTooltip": "Change task visibility",
+			"updateError": "Failed to update task visibility"
 		},
 		"labels": {
 			"empty": "No labels available"

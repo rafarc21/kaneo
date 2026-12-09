@@ -47,6 +47,7 @@ export function useProjectAutosave({
       includeSubtasks: project?.includeSubtasks ?? true,
       totalsFieldId: project?.totalsFieldId ?? null,
       groupByFieldId: project?.groupByFieldId ?? null,
+      defaultTaskVisibility: project?.defaultTaskVisibility ?? "shared",
     },
   });
 
@@ -66,6 +67,7 @@ export function useProjectAutosave({
       includeSubtasks: project.includeSubtasks ?? true,
       totalsFieldId: project.totalsFieldId ?? null,
       groupByFieldId: project.groupByFieldId ?? null,
+      defaultTaskVisibility: project.defaultTaskVisibility ?? "shared",
     };
     lastSavedRef.current = normalizeProjectValues(nextValues);
 
@@ -99,6 +101,9 @@ export function useProjectAutosave({
         form.getFieldState("totalsFieldId").isDirty && changes.totalsFieldId;
       changes.groupByFieldId =
         form.getFieldState("groupByFieldId").isDirty && changes.groupByFieldId;
+      changes.defaultTaskVisibility =
+        form.getFieldState("defaultTaskVisibility").isDirty &&
+        changes.defaultTaskVisibility;
       if (!hasProjectFieldChanges(changes)) return true;
 
       isSavingRef.current = true;
@@ -136,6 +141,9 @@ export function useProjectAutosave({
             ...(changes.groupByFieldId
               ? { groupByFieldId: normalizedData.groupByFieldId }
               : {}),
+            ...(changes.defaultTaskVisibility
+              ? { defaultTaskVisibility: normalizedData.defaultTaskVisibility }
+              : {}),
           });
 
           const currentValues = normalizeProjectValues(form.getValues());
@@ -159,6 +167,8 @@ export function useProjectAutosave({
             includeSubtasks: updatedProject.includeSubtasks ?? true,
             totalsFieldId: updatedProject.totalsFieldId ?? null,
             groupByFieldId: updatedProject.groupByFieldId ?? null,
+            defaultTaskVisibility:
+              updatedProject.defaultTaskVisibility ?? "shared",
           });
           form.reset(savedValues);
           lastSavedRef.current = savedValues;

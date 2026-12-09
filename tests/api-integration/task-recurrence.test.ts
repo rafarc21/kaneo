@@ -131,6 +131,10 @@ describe("API integration: recurring tasks", () => {
     mockAuthenticatedSession(viewer.user);
     const task = await seedTask(project.id, columns.todo.id, {
       recurrence: null,
+      // This test is about missing task:update, not visibility; keep the
+      // task reachable by a viewer like before the visibility feature
+      // existed.
+      visibility: "shared",
     });
 
     const response = await request(

@@ -24,6 +24,7 @@ describe("normalizeProjectValues", () => {
       includeSubtasks: true,
       totalsFieldId: null,
       groupByFieldId: null,
+      defaultTaskVisibility: "shared",
     });
   });
 });
@@ -52,6 +53,7 @@ describe("getProjectFieldChanges", () => {
       includeSubtasks: false,
       totalsFieldId: false,
       groupByFieldId: false,
+      defaultTaskVisibility: false,
     });
   });
 

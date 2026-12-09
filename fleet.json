@@ -1,0 +1,46 @@
+{
+	"gate": {
+		"install": "set -euo pipefail; V=24.22.2; N=/workspace/.kaneo-node; if [ \"$($N/bin/node --version 2>/dev/null || true)\" != \"v$V\" ]; then rm -rf \"$N\"; mkdir -p \"$N\"; curl -fsSL --retry 3 -o /tmp/kaneo-node.tar.xz \"https://nodejs.org/dist/v$V/node-v$V-linux-x64.tar.xz\"; echo \"48cc0e21e048790e54c0cf5749c2725005313d652651c40b7a21feb9697aaf75  /tmp/kaneo-node.tar.xz\" | sha256sum -c -; tar -xJf /tmp/kaneo-node.tar.xz -C \"$N\" --strip-components=1 --no-same-owner; fi; export PATH=\"$N/bin:$PATH\"; npm install -g --no-fund --no-audit pnpm@12.18.0; pnpm install --frozen-lockfile",
+		"legs": [
+			{
+				"name": "lint",
+				"cmd": "export PATH=/workspace/.kaneo-node/bin:$PATH && pnpm lint"
+			},
+			{
+				"name": "i18n",
+				"cmd": "export PATH=/workspace/.kaneo-node/bin:$PATH && pnpm i18n:check"
+			},
+			{
+				"name": "openapi",
+				"cmd": "export PATH=/workspace/.kaneo-node/bin:$PATH && pnpm openapi:check"
+			},
+			{
+				"name": "typecheck",
+				"cmd": "export PATH=/workspace/.kaneo-node/bin:$PATH && pnpm typecheck"
+			},
+			{
+				"name": "test",
+				"cmd": "export PATH=/workspace/.kaneo-node/bin:$PATH && NODE_OPTIONS=--no-experimental-webstorage pnpm test"
+			},
+			{
+				"name": "build",
+				"cmd": "export PATH=/workspace/.kaneo-node/bin:$PATH && pnpm build"
+			}
+		],
+		"pathRules": [
+			"apps/**",
+			"packages/**",
+			"plugins/**",
+			"examples/**",
+			"catalog/**",
+			"i18n/**",
+			"patches/**",
+			"scripts/**",
+			"package.json",
+			"pnpm-lock.yaml",
+			"pnpm-workspace.yaml",
+			"vite.config.ts",
+			"fleet.json"
+		]
+	}
+}

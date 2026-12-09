@@ -68,6 +68,7 @@ const RESOURCE_LABELS: Record<string, string> = {
   ac: "Roles and permissions",
   project: "Projects",
   task: "Tasks",
+  comment: "Comments",
   label: "Labels",
   workspace: "Workspace",
 };
@@ -172,6 +173,20 @@ const PERMISSION_LABELS: Record<
   "task:assign": {
     label: "Assign tasks",
     description: "Assign tasks to other workspace members.",
+  },
+  "task:read_internal": {
+    label: "View internal tasks",
+    description:
+      "View tasks marked internal, hidden from roles without this permission.",
+  },
+  "comment:create": {
+    label: "Create comments",
+    description: "Add comments to tasks.",
+  },
+  "comment:read_internal": {
+    label: "View internal comments",
+    description:
+      "View comments marked internal, hidden from roles without this permission.",
   },
   "label:create": {
     label: "Create labels",

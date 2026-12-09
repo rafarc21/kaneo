@@ -40,6 +40,10 @@ async function fixture(count = 237, publicProject = false) {
                   ? "archived"
                   : "to-do",
             priority: index % 2 ? "high" : "low",
+            // These tests are about pagination/revision, not visibility;
+            // keep them reachable through the public board like before the
+            // visibility feature existed.
+            visibility: "shared" as const,
           })),
         )
         .returning()
@@ -253,6 +257,7 @@ it.each(["create", "delete", "move", "reorder"])(
         title: "new",
         number: 999,
         position: 1,
+        visibility: "shared",
       });
     else if (change === "delete")
       await db
@@ -335,7 +340,12 @@ it.each(["label", "link", "assignee", "project", "subtask"])(
       .where(eq(schema.projectTable.id, childProject.id));
     const [child] = await db
       .insert(schema.taskTable)
-      .values({ projectId: childProject.id, title: "Child", status: "to-do" })
+      .values({
+        projectId: childProject.id,
+        title: "Child",
+        status: "to-do",
+        visibility: "shared",
+      })
       .returning();
     await db.insert(schema.taskRelationTable).values({
       sourceTaskId: task.id,

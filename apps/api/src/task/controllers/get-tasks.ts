@@ -33,9 +33,20 @@ import {
 import { taskIsCompleted } from "../task-is-completed";
 import { isSubtask } from "../is-subtask";
 import { getSubtaskCounts } from "../get-subtask-counts";
+import {
+  FULL_VISIBILITY,
+  SHARED_ONLY,
+  type VisibilityAccess,
+} from "../../visibility/visibility-access";
+import { visibleTaskCondition } from "../../visibility/visible-task-condition";
 
 export type GetTasksOptions = {
   publicOnly?: boolean;
+  // Omitted only by callers that bypass the HTTP route (scripts, internal
+  // tooling, tests); the route handler always resolves and passes this.
+  // `publicOnly` always wins over whatever is passed here -- see
+  // `effectiveAccess` below.
+  access?: VisibilityAccess;
   assigneeId?: string;
   dueAfter?: string;
   dueBefore?: string;
@@ -103,8 +114,14 @@ async function getTasksPage(
   const [project] = await db
     .select({
       ...getTableColumns(projectTable),
+      // Hash the project's publicly visible fields explicitly rather than
+      // using its row version (`xmin`): claiming a task number for ANY new
+      // task -- including an internal one the public board never shows --
+      // updates `lastTaskNumber` on this same row, which would otherwise
+      // bump `xmin` and leak "an internal task was just created" through
+      // the board's revision even though nothing visible changed.
       revision: options.publicOnly
-        ? sql<string>`${projectTable}.xmin::text`
+        ? sql<string>`hashtextextended(jsonb_build_array(${projectTable.name}, ${projectTable.slug}, ${projectTable.icon}, ${projectTable.isPublic}, ${projectTable.includeSubtasks}, ${projectTable.defaultTaskVisibility}, ${projectTable.backgroundVersion}, ${projectTable.description})::text, 0)::text`
         : sql<string>`'0'`,
       description: boardProjectDescription,
       descriptionDeferred: projectDescriptionDeferred,
@@ -119,7 +136,16 @@ async function getTasksPage(
     });
   }
 
+  // A public link never leaks internal tasks, even if a caller mistakenly
+  // passes broader access alongside `publicOnly` -- `publicOnly` always
+  // wins.
+  const effectiveAccess: VisibilityAccess = options.publicOnly
+    ? SHARED_ONLY
+    : (options.access ?? FULL_VISIBILITY);
+
   const conditions = [eq(taskTable.projectId, projectId)];
+  const visibilityCondition = visibleTaskCondition(effectiveAccess);
+  if (visibilityCondition) conditions.push(visibilityCondition);
 
   if (options.status) {
     conditions.push(eq(taskTable.status, options.status));
@@ -197,6 +223,7 @@ async function getTasksPage(
     assigneeId: userTable.id,
     assigneeImage: userTable.image,
     projectId: taskTable.projectId,
+    visibility: taskTable.visibility,
   };
 
   const query = db
@@ -217,6 +244,7 @@ async function getTasksPage(
     project.workspaceId,
     options.publicOnly ?? false,
     userId,
+    effectiveAccess,
   );
 
   const labelsData =
@@ -419,6 +447,10 @@ async function getTasksPage(
           eq(taskRelationTable.relationType, "subtask"),
           eq(projectTable.workspaceId, project.workspaceId),
           eq(projectTable.isPublic, true),
+          // `effectiveAccess` is always SHARED_ONLY here (this branch only
+          // runs for `publicOnly`), but stays explicit so an internal
+          // child's edits never leak into a public link's revision hash.
+          visibleTaskCondition(effectiveAccess, taskTable.visibility),
         ),
       );
     publicRelatedRevision = `${labels?.revision}:${links?.revision}:${children?.revision}`;
@@ -463,6 +495,7 @@ async function getTasksPage(
       includeSubtasks: project.includeSubtasks,
       totalsFieldId: project.totalsFieldId,
       groupByFieldId: project.groupByFieldId,
+      defaultTaskVisibility: project.defaultTaskVisibility,
       workspaceId: project.workspaceId,
       backgroundVersion: project.backgroundVersion,
       columns,

@@ -6,8 +6,11 @@ import {
   useRef,
   useState,
 } from "react";
+import { useTranslation } from "react-i18next";
 import { AlertDialogCreateHandle } from "@/components/ui/alert-dialog";
+import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent } from "@/components/ui/sheet";
+import useGetTask from "@/hooks/queries/task/use-get-task";
 import { TaskSheetHeader } from "./header/task-sheet-header";
 import { PropertiesRail } from "./properties/properties-rail";
 import { PropertyChips } from "./properties/property-chips";
@@ -28,12 +31,20 @@ export default function TaskDetailsSheet({
   workspaceId,
   onClose,
 }: TaskDetailsSheetProps) {
+  const { t } = useTranslation();
   const navigate = useNavigate();
   const [currentTaskId, setCurrentTaskId] = useState<string | undefined>(
     taskId,
   );
   const [deleteHandle] = useState(() => AlertDialogCreateHandle());
   const shownTaskId = useDeferredValue(currentTaskId);
+  const {
+    data: task,
+    isLoading: isTaskLoading,
+    isError: isTaskError,
+  } = useGetTask(shownTaskId ?? "");
+  const showNotFound =
+    Boolean(shownTaskId) && !isTaskLoading && (isTaskError || !task);
 
   const lastTaskIdRef = useRef(taskId);
 
@@ -88,7 +99,7 @@ export default function TaskDetailsSheet({
             true)
         }
       >
-        {shownTaskId && (
+        {shownTaskId && !showNotFound && (
           <TaskSheetHeader
             taskId={shownTaskId}
             projectId={projectId}
@@ -100,7 +111,7 @@ export default function TaskDetailsSheet({
           />
         )}
 
-        {shownTaskId && (
+        {shownTaskId && !showNotFound && (
           <TaskShortcuts
             taskId={shownTaskId}
             projectId={projectId}
@@ -108,7 +119,7 @@ export default function TaskDetailsSheet({
             enabled={Boolean(taskId)}
           />
         )}
-        {shownTaskId && (
+        {shownTaskId && !showNotFound && (
           <TaskDeleteDialog
             handle={deleteHandle}
             taskId={shownTaskId}
@@ -116,7 +127,20 @@ export default function TaskDetailsSheet({
             shortcutEnabled={Boolean(taskId)}
           />
         )}
-        {shownTaskId && (
+        {showNotFound && (
+          <div className="flex flex-1 flex-col items-center justify-center gap-4 px-6 py-12 text-center">
+            <h2 className="font-heading font-semibold text-xl">
+              {t("tasks:common.taskNotFound")}
+            </h2>
+            <p className="max-w-sm text-muted-foreground text-sm">
+              {t("tasks:common.taskNotFoundDescription")}
+            </p>
+            <Button variant="outline" onClick={onClose}>
+              {t("common:actions.close")}
+            </Button>
+          </div>
+        )}
+        {shownTaskId && !showNotFound && (
           <div
             key={shownTaskId}
             className="flex min-h-0 flex-1 flex-col overflow-y-auto lg:flex-row lg:overflow-hidden"

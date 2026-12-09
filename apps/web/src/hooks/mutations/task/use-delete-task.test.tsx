@@ -34,6 +34,7 @@ function makeTask(id: string): Task {
     assigneeId: null,
     assigneeName: null,
     projectId: "project-1",
+    visibility: "shared",
   };
 }
 
@@ -91,6 +92,7 @@ describe("useDeleteTask", () => {
     const deletedTask = {
       ...makeTask("delete-me"),
       priority: "no-priority",
+      visibility: "shared" as const,
     };
     queryClient.setQueryData(["tasks", project.id], project);
     queryClient.setQueryData(["task", deletedTask.id], deletedTask);

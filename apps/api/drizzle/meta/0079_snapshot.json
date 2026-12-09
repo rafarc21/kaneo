@@ -1,5 +1,5 @@
 {
-  "id": "090b3172-b37a-4434-b541-e56f603bf6ee",
+  "id": "d3e02f74-1b97-4eb3-8267-4581c3ec8c54",
   "prevId": "7faaa9af-6deb-4d16-88cb-d439e3423332",
   "version": "7",
   "dialect": "postgresql",
@@ -203,6 +203,12 @@
           "type": "text",
           "primaryKey": false,
           "notNull": false
+        },
+        "visibility": {
+          "name": "visibility",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": false
         }
       },
       "indexes": {
@@ -293,7 +299,12 @@
         }
       },
       "policies": {},
-      "checkConstraints": {},
+      "checkConstraints": {
+        "activity_comment_visibility_check": {
+          "name": "activity_comment_visibility_check",
+          "value": "\"activity\".\"type\" <> 'comment' OR \"activity\".\"visibility\" IS NOT NULL"
+        }
+      },
       "isRLSEnabled": false
     },
     "public.admin_audit_log": {
@@ -3763,17 +3774,12 @@
           "primaryKey": false,
           "notNull": false
         },
-        "totals_field_id": {
-          "name": "totals_field_id",
+        "default_task_visibility": {
+          "name": "default_task_visibility",
           "type": "text",
           "primaryKey": false,
-          "notNull": false
-        },
-        "group_by_field_id": {
-          "name": "group_by_field_id",
-          "type": "text",
-          "primaryKey": false,
-          "notNull": false
+          "notNull": true,
+          "default": "'internal'"
         }
       },
       "indexes": {
@@ -3828,32 +3834,6 @@
           ],
           "onDelete": "cascade",
           "onUpdate": "cascade"
-        },
-        "project_totals_field_id_custom_field_definition_id_fk": {
-          "name": "project_totals_field_id_custom_field_definition_id_fk",
-          "tableFrom": "project",
-          "tableTo": "custom_field_definition",
-          "columnsFrom": [
-            "totals_field_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
-        },
-        "project_group_by_field_id_custom_field_definition_id_fk": {
-          "name": "project_group_by_field_id_custom_field_definition_id_fk",
-          "tableFrom": "project",
-          "tableTo": "custom_field_definition",
-          "columnsFrom": [
-            "group_by_field_id"
-          ],
-          "columnsTo": [
-            "id"
-          ],
-          "onDelete": "set null",
-          "onUpdate": "no action"
         }
       },
       "compositePrimaryKeys": {},
@@ -4460,6 +4440,13 @@
           "type": "jsonb",
           "primaryKey": false,
           "notNull": false
+        },
+        "visibility": {
+          "name": "visibility",
+          "type": "text",
+          "primaryKey": false,
+          "notNull": true,
+          "default": "'internal'"
         },
         "created_at": {
           "name": "created_at",

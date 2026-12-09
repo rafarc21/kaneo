@@ -160,6 +160,10 @@ async function workspaceWithAdmin() {
       title: "Plugin task",
       status: "to-do",
       number: 1,
+      // This fixture is about plugin guard permissions, not visibility;
+      // keep the task reachable by a viewer like before the visibility
+      // feature existed.
+      visibility: "shared",
     })
     .returning();
   return { ...owner, project, task: task! };
@@ -763,7 +767,9 @@ describe("project.moved", () => {
     const content = "Original workspace comment";
     let comment: Awaited<ReturnType<typeof createComment>>;
     try {
-      comment = await createComment(task.id, user.id, content);
+      comment = await createComment(task.id, user.id, content, {
+        visibility: "shared",
+      });
       expect(publish).toHaveBeenCalledWith(
         "comment.created",
         expect.objectContaining({ workspaceId: workspace.id }),
