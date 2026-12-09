@@ -21,3 +21,13 @@ Guard mechanism: add `&& github.repository == 'usekaneo/kaneo'` to each job's ex
 ## Verification
 
 actionlint + zizmor locally (same pinned versions ci.yml's own `workflows` job uses — that job runs on every PR via ci.yml's `pull_request:` trigger, so it WILL gate this PR): both must be clean (zizmor: zero High-severity+High-confidence findings). YAML must parse. No app code touched — boundaries are `.github/workflows/** only`.
+
+## Amendment: self-contained runner (issue #24)
+
+Bug: build-images.yml job pinned `runs-on: blacksmith-4vcpu-ubuntu-2404`. Blacksmith = upstream's paid runner app, not installed on this fork. Job queues forever, never starts. Confirmed: PR #23 checks stuck `pending` since open.
+
+Fix: fork-images.yml stops calling build-images.yml (the `uses: ./.github/workflows/build-images.yml` reusable-workflow call) entirely. Inlines same build steps directly in its own job, `runs-on: ubuntu-latest` instead. build-images.yml itself untouched — docker.yml/nightly.yml/release.yml still call it, still run upstream where Blacksmith exists.
+
+Only builds web+api (matrix drops `kaneo` combined image build-images.yml also does) — Railway target only needs api+web, and dropping it keeps the plain ubuntu-latest runner faster without Blacksmith's extra vCPUs.
+
+Action pins reused verbatim from elsewhere in this same repo, not freshly sourced: `actions/checkout`, `docker/setup-buildx-action`, `docker/build-push-action` match browserstack.yml; `docker/login-action`, `docker/metadata-action` match build-images.yml. No Sentry handling — web Dockerfile's SENTRY_AUTH_TOKEN secret mount is `required=false`, tolerates total absence, nothing to pass.
