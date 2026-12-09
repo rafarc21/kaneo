@@ -17,7 +17,7 @@ concurrency:
 
 jobs:
   smoke:
-    if: github.ref == 'refs/heads/main'
+    if: github.ref == 'refs/heads/main' && github.repository == 'usekaneo/kaneo'
     runs-on: ubuntu-26.04
     timeout-minutes: 30
     env:
