@@ -81,6 +81,31 @@ Rules to test (`compute-column-totals.test.ts`, colocated):
 - Totals always computed client-side from cards already in the viewer's board response — no new server-side aggregation endpoint.
 - Targeted tests only: calc unit tests, settings API validation test, column-header/settings component tests. Not the full suite.
 
+## Amendment: merged P2 visibility (issue #20)
+
+Merged origin/main (P2 hidden-tasks, commit e8b1dcd3) into feat/column-totals.
+Both branches added a column/field/param right after `includeSubtasks` in the
+same handful of files (schema.ts, project/schema.ts, project/response.ts,
+task/response.ts's `boardSchema`, update-project.ts, project/index.ts,
+get-tasks.ts, the web fetcher/form-values/autosave files, and every locale's
+i18n file) — every one was a trivial keep-both, no semantic clash between the
+two features. Migration: both branches generated an 0079; kept P2's
+(0079_steep_darkstar), dropped ours, regenerated via `db:generate` to get a
+clean 0080_material_madrox with exactly our two `totalsFieldId`/
+`groupByFieldId` ADD COLUMN + FK statements (byte-identical to the original
+0079_huge_toxin body, just renumbered) — nothing about visibility, since
+that's already in 0079.
+
+Verified board totals already respect P2's visibility rules by construction:
+`get-tasks.ts` applies `visibleTaskCondition(effectiveAccess)` to the task
+query, so `column.tasks` already excludes internal/hidden tasks for a caller
+without `task:read_internal` before the client ever sums anything; the web
+calc (`compute-column-totals.ts`) only ever sums over task ids present in
+`column.tasks`. Added `tests/api-integration/board-totals-visibility.test.ts`
+as regression coverage (passed immediately, no code changes needed) and a
+belt-and-suspenders unit test in `compute-column-totals.test.ts` asserting a
+value row for a task id outside `taskIds` never contributes to a sum.
+
 ## Execution order (subagent-driven-development)
 
 1. Backend Developer: schema.ts columns → `db:generate` migration → `project/schema.ts` + `update-project.ts` validation (TDD: integration test first in `tests/api-integration/`, red, then implement, green) → `project/response.ts` → `openapi:check:fix`. Commit, push.
